@@ -120,15 +120,15 @@ test("a stored taste vector uses zero-to-three scores instead of probability dis
   assert.equal(Math.max(...Object.values(snapshot.tasteVector.avoidanceTagScores)), 3);
 });
 
-test("recommendation influence is eighty percent whenever at least one work is registered", () => {
+test("recommendation influence grows with evidence and has no fixed test floor", () => {
   assert.equal(recommendationTasteWeight(0), 0);
-  assert.equal(recommendationTasteWeight(1), 0.8);
-  assert.equal(recommendationTasteWeight(5), 0.8);
-  assert.equal(recommendationTasteWeight(10), 0.8);
-  assert.equal(recommendationTasteWeight(99), 0.8);
+  assert.equal(recommendationTasteWeight(1), 1/5);
+  assert.equal(recommendationTasteWeight(5), 5/9);
+  assert.equal(recommendationTasteWeight(10), 10/14);
+  assert.equal(recommendationTasteWeight(99), 99/103);
 });
 
-test("one recommendation blends its average at eighty percent across every positive axis", () => {
+test("one recommendation blends at twenty percent; missing axes preserve test evidence", () => {
   const snapshot = {
     rawGenreAffinity: Object.fromEntries(genres.map((genre) => [genre.genreKey, genre.genreKey === "fantasy" ? 3 : 0])),
     positiveTasteScores: { setting: {}, appeal: {}, character_relationship: {} },
@@ -147,11 +147,11 @@ test("one recommendation blends its average at eighty percent across every posit
     tagScores: { emotional_depth: 3 },
   }], seed);
 
-  assert.equal(result.tasteVector.genreScores.fantasy, 0.6);
-  assert.equal(result.tasteVector.genreScores.drama_daily, 2.4);
-  assert.equal(result.tasteVector.tagScores.world_mystery, 0.6);
-  assert.equal(result.tasteVector.tagScores.emotional_depth, 2.4);
-  assert.equal(result.tasteVector.artStyleScores.warm_soft, 0.6);
+  assert.equal(result.tasteVector.genreScores.fantasy, 2.4);
+  assert.equal(result.tasteVector.genreScores.drama_daily, 0.6);
+  assert.equal(result.tasteVector.tagScores.world_mystery, 2.4);
+  assert.equal(result.tasteVector.tagScores.emotional_depth, 0.6);
+  assert.equal(result.tasteVector.artStyleScores.warm_soft, 3);
   assert.equal(result.tasteVector.avoidanceTagScores.excessive_comedy, 3);
 });
 
@@ -166,7 +166,7 @@ test("a concentrated recommendation list can change the leading genre", () => {
   }));
   const result = applyRecommendationTaste(snapshot, recommendations, seed);
   assert.equal(result.displayGenres[0].genreKey, "thriller_horror");
-  assert.deepEqual(result.recommendationInfluence, { workCount: 10, recommendationPercent: 80, testPercent: 20 });
+  assert.deepEqual(result.recommendationInfluence, { workCount: 10, recommendationPercent: 71, testPercent: 29 });
   assert.equal(Object.values(result.genreStars).reduce((sum, stars) => sum + stars, 0), 18);
   assert.ok(result.positiveTasteScores.appeal.appeal_survival_tension > 0);
 });
@@ -177,7 +177,7 @@ test("the combined romance catalog vector is shared between romance and ropan", 
     positiveTasteScores: { setting: {}, appeal: {}, character_relationship: {} },
   };
   const result = applyRecommendationTaste(snapshot, [{ genreScores: { romance_ropan: 5 }, tagScores: {} }], seed);
-  assert.deepEqual(result.recommendationInfluence, { workCount: 1, recommendationPercent: 80, testPercent: 20 });
+  assert.deepEqual(result.recommendationInfluence, { workCount: 1, recommendationPercent: 20, testPercent: 80 });
   assert.equal(result.rawGenreAffinity.romance, result.rawGenreAffinity.ropan);
   assert.ok(result.rawGenreAffinity.romance > result.rawGenreAffinity.fantasy);
 });
@@ -291,8 +291,8 @@ test("comedy-heavy recommendations can make comedy the leading public genre", ()
   }));
   const result = applyRecommendationTaste(snapshot, recommendations, seed);
   assert.equal(result.displayGenres[0].genreKey, "comedy");
-  assert.equal(result.tasteVector.tagScores.humor_comedy, 2.4);
-  assert.equal(result.tasteVector.contentAxisScores.comedy_sitcom, 2.4);
+  assert.equal(result.tasteVector.tagScores.humor_comedy, 2.142857);
+  assert.equal(result.tasteVector.contentAxisScores.comedy_sitcom, 2.142857);
   assert.deepEqual(result.tasteVector.avoidanceTagScores, {});
 });
 

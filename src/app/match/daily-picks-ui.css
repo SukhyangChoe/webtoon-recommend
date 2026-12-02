@@ -20,55 +20,45 @@
 .wm-daily-preview-covers .wm-work-cover { display:block; width:100%; height:100%; border:0; border-radius:0; object-fit:cover; }
 .wm-daily-cover-placeholder { display:block; width:100%; height:100%; background:linear-gradient(125deg,#ccebf2,#effbfe); }
 .wm-daily-preview:hover { background:#daf4fa; }
-.wm-daily-sheet { position:fixed; inset:auto 0 0; margin:0 auto; width:100%; max-width:540px; height:var(--daily-sheet-height,82dvh); max-height:94dvh; overflow:hidden; padding:0; border:1px solid #dcebef; border-bottom:0; border-radius:24px 24px 0 0; background:#fff; color:#193640; font:inherit; box-sizing:border-box; transition:height .22s cubic-bezier(.2,.75,.25,1); }
+.wm-daily-sheet { position:fixed; inset:auto 0 0; margin:0 auto; width:100%; max-width:540px; height:min(82dvh,760px); max-height:94dvh; overflow:hidden; padding:0; border:1px solid #dcebef; border-bottom:0; border-radius:24px 24px 0 0; background:#fff; color:#193640; font:inherit; box-sizing:border-box; }
 .wm-daily-sheet[open] { display:flex; flex-direction:column; }
-.wm-daily-sheet[data-dragging] { transition:none; user-select:none; }
 .wm-daily-sheet-body { flex:1; min-height:0; padding:0 20px calc(20px + env(safe-area-inset-bottom)); overflow-y:auto; overscroll-behavior:contain; scrollbar-width:thin; scrollbar-color:#b6dce5 transparent; }
 .wm-daily-sheet::backdrop { background:#1936406b; }
 .wm-daily-sheet * { box-sizing:border-box; }
-.wm-daily-sheet .wm-daily-sheet-grab { display:grid; place-items:center; flex:0 0 40px; width:100%; height:40px; min-height:40px; margin:0; padding:0; border:0; background:transparent; touch-action:none; cursor:grab; }
+.wm-daily-sheet .wm-daily-sheet-grab { display:grid; place-items:center; flex:0 0 40px; width:100%; height:40px; min-height:40px; margin:0; padding:0; border:0; background:transparent; user-select:none; cursor:default; }
 .wm-daily-sheet-grab > span { display:block; width:54px; height:4px; border-radius:4px; background:#bed5dd; }
-.wm-daily-sheet .wm-daily-sheet-grab:focus-visible { outline:0; }
-.wm-daily-sheet-grab:focus-visible > span { outline:3px solid #007e98; outline-offset:4px; }
-.wm-daily-sheet[data-dragging] .wm-daily-sheet-grab { cursor:grabbing; }
-.wm-daily-sheet-heading { display:flex; flex:0 0 auto; align-items:center; justify-content:space-between; gap:12px; padding:0 20px 18px; margin:0; }
-.match-module.match-cyan .wm-daily-sheet-heading h2 { margin:3px 0 0; font-size:26px; font-weight:750; line-height:1.5; letter-spacing:-.035em; }
+.wm-daily-sheet-heading { display:flex; flex:0 0 auto; align-items:center; justify-content:space-between; gap:12px; padding:0 20px 12px; margin:0; }
+.match-module.match-cyan .wm-daily-sheet-heading h2 { margin:3px 0 0; font-size:24px; font-weight:750; line-height:1.5; letter-spacing:-.035em; }
 .wm-daily-close { display:grid; place-items:center; flex-shrink:0; width:44px; height:44px; padding:0; border:0; border-radius:50%; background:#f1f7fa; color:#456874; cursor:pointer; }
 .match-module.match-cyan .wm-daily-sheet-intro { margin:8px 0 15px; font-size:14px; color:#547581; line-height:1.7; word-break:keep-all; }
 .wm-daily-list { margin:0; padding:0; list-style:none; }
-.wm-daily-list > li { padding:18px 0; border-top:1px solid #e5eef2; }
-.wm-daily-work { display:flex; align-items:center; gap:12px; color:inherit; }
-.wm-daily-cover-link { display:flex; align-self:stretch; flex:0 0 94px; width:94px; min-height:141px; border-radius:8px; overflow:hidden; }
-.wm-daily-cover-link > .wm-work-cover { display:block; width:100%; height:100%; min-height:141px; border:0; border-radius:8px; object-fit:cover; }
-.wm-daily-work-copy h3 > a { color:inherit; text-decoration:none; }
-.wm-daily-work-copy h3 > a:hover { text-decoration:underline; text-underline-offset:4px; }
-.wm-daily-work-copy { display:block; flex:1; min-width:0; }
-.wm-daily-work-copy > small { color:#64828d; font-size:14px; font-weight:500; line-height:1.5; overflow-wrap:anywhere; }
-.match-module.match-cyan .wm-daily-work-copy > h3 { display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; margin:5px 0; font-size:21px; font-weight:700; line-height:1.45; letter-spacing:-.025em; word-break:keep-all; overflow-wrap:anywhere; }
-.wm-daily-work-copy > span { display:block; color:#00778d; font-size:14px; line-height:1.6; overflow-wrap:anywhere; }
-.wm-daily-detail { display:inline-flex; align-items:center; justify-content:flex-start; gap:5px; min-height:44px; padding:0; border:0; background:transparent; color:#00778d; font-size:13px; font-weight:650; text-decoration:underline; text-decoration-color:#91c7d1; text-underline-offset:4px; white-space:nowrap; }
-.wm-daily-detail .wm-icon { width:14px; height:14px; }
-.wm-daily-detail:hover { text-decoration-color:currentColor; }
-.wm-daily-watch { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:7px; flex:0 0 62px; min-height:82px; padding:3px 0; border:0; background:transparent; color:#193640; font-size:12px; font-weight:650; line-height:1.5; text-decoration:none; white-space:nowrap; }
-.wm-daily-book-disc { position:relative; display:grid; place-items:center; width:54px; height:54px; border-radius:50%; background:#00c8ea; color:#073c47; perspective:100px; }
-.wm-daily-book-disc .wm-icon { width:25px; height:25px; stroke-width:1.8; }
-.wm-daily-book-closed { position:absolute; opacity:0; }
-.wm-daily-watch:is(:focus-visible,:active) .wm-daily-book-open { animation:wm-daily-book-unfold .38s ease-out both; }
-.wm-daily-watch:is(:focus-visible,:active) .wm-daily-book-closed { animation:wm-daily-book-cover .24s ease-out both; }
-@media(hover:hover) and (pointer:fine) {
-  .wm-daily-watch:hover .wm-daily-book-open { animation:wm-daily-book-unfold .38s ease-out both; }
-  .wm-daily-watch:hover .wm-daily-book-closed { animation:wm-daily-book-cover .24s ease-out both; }
-}
-@keyframes wm-daily-book-unfold { 0%,20% { opacity:0; transform:rotateY(-65deg) scaleX(.6); } 100% { opacity:1; transform:rotateY(0) scaleX(1); } }
-@keyframes wm-daily-book-cover { 0%,20% { opacity:1; transform:rotate(-8deg); } 100% { opacity:0; transform:rotateY(-65deg); } }
-@media(prefers-reduced-motion:reduce) {
-  .wm-daily-watch .wm-daily-book-open,.wm-daily-watch .wm-daily-book-closed { animation:none!important; }
-}
-.wm-daily-match-reason { margin-top:12px; padding:12px 14px; border-radius:12px; background:#f0f9fb; color:#416a78; font-size:14px; line-height:1.75; word-break:keep-all; overflow-wrap:anywhere; }
-.match-module.match-cyan .wm-daily-match-reason p { margin:0 0 4px; color:#00778d; font-size:13px; font-weight:650; }
-.wm-daily-reference { display:flex; align-items:center; gap:6px; margin:5px 0 8px; color:#245a6b; font-size:13px; line-height:1.7; text-decoration:none; }
-.wm-daily-reference > .wm-icon { flex-shrink:0; width:16px; height:16px; }
-.wm-daily-reference strong { font-weight:650; text-decoration:underline; text-underline-offset:3px; }
+.wm-daily-list > li { padding:14px 0; border-top:1px solid #e5eef2; }
+.wm-daily-work { display:grid; grid-template-columns:clamp(112px,36%,136px) minmax(0,1fr); align-items:stretch; gap:12px; color:inherit; }
+.wm-daily-artwork { position:relative; min-height:180px; overflow:hidden; border-radius:8px; background:#edf5f8; }
+.wm-daily-cover-link { position:absolute; inset:0; display:block; width:100%; height:100%; border-radius:inherit; overflow:hidden; }
+.wm-daily-cover-link > .wm-work-cover { display:block; width:100%; height:100%; min-height:0; border:0; border-radius:inherit; object-fit:cover; }
+.wm-daily-cover-link > .wm-work-cover--empty { display:flex; }
+.wm-daily-artwork > .wm-daily-genre { position:absolute; z-index:2; top:6px; left:6px; max-width:calc(100% - 42px); padding:3px 5px; border-radius:5px; background:#fffffff2; color:#006c80; box-shadow:0 1px 3px #19364018; font-size:12px; font-weight:650; line-height:1.5; word-break:keep-all; overflow-wrap:anywhere; pointer-events:none; }
+.wm-daily-artwork > .wm-work-platform { position:absolute; z-index:2; top:0; right:0; display:grid; place-items:center; width:28px; height:28px; min-width:0; margin:0; padding:0; background:#fff; border-radius:0; pointer-events:none; }
+.wm-daily-artwork > .wm-work-platform img { display:block; width:100%; height:100%; border-radius:0; object-fit:contain; }
+.wm-daily-artwork .wm-work-platform-fallback { max-width:100%; padding:1px; font-size:8px; line-height:1.2; overflow-wrap:anywhere; }
+.wm-daily-work-copy { display:flex; flex-direction:column; justify-content:center; gap:6px; min-width:0; }
+.wm-daily-work-heading { display:grid; gap:6px; min-width:0; }
+.wm-daily-work-top { display:flex; align-items:center; justify-content:space-between; gap:8px; min-width:0; }
+.wm-daily-similarity { color:#00c8ea; font-size:16px; line-height:1.5; white-space:nowrap; }
+.wm-daily-similarity > b { font-size:inherit; line-height:inherit; font-weight:700; }
+.wm-daily-similarity small { margin-left:1px; font-size:inherit; font-weight:inherit; }
+.wm-daily-title-line { display:flex; align-items:center; gap:8px; min-width:0; }
+.match-module.match-cyan .wm-daily-title-line > h3 { flex:1; min-width:0; margin:0; font-size:23px; font-weight:750; line-height:1.3; letter-spacing:-.025em; word-break:keep-all; overflow-wrap:anywhere; }
+.wm-daily-title-link { display:flex; align-items:center; gap:5px; min-width:0; min-height:44px; width:fit-content; max-width:100%; color:inherit; text-decoration:none; }
+.wm-daily-title-link > span { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; min-width:0; text-decoration:none; }
+.wm-daily-title-link > .wm-icon { flex-shrink:0; width:16px; height:16px; color:#00778d; }
+.wm-daily-match-reason { min-width:0; margin-top:0; padding:0; background:transparent; color:#416a78; }
+.match-module.match-cyan .wm-daily-match-reason p { margin:0; font-size:16px; line-height:1.5; word-break:keep-all; overflow-wrap:anywhere; }
+.wm-daily-reference { display:block; color:#416a78; text-decoration:none; }
+.wm-daily-reference > strong { color:#245a6b; font-weight:650; text-decoration:underline; text-underline-offset:3px; }
+.wm-daily-keywords { display:flex; flex-wrap:wrap; gap:4px 8px; margin:0; padding:0; list-style:none; color:#456b78; font-size:16px; font-weight:500; line-height:1.5; }
+.wm-daily-keywords > li { max-width:100%; overflow-wrap:anywhere; }
 .match-module.match-cyan .wm-daily-sheet-note { margin:10px 0 0; color:#6d8793; font-size:13px; line-height:1.7; word-break:keep-all; }
 .match-module.match-cyan .wm-daily-return { width:100%; min-height:46px; margin-top:16px; padding:10px 14px; border:0; border-radius:12px; background:#eaf7fa; color:#00697f; font-size:14px; font-weight:700; cursor:pointer; }
 .wm-daily-state { display:grid; justify-items:center; gap:12px; min-height:160px; align-content:center; padding:22px 4px; color:#547581; text-align:center; font-size:14px; line-height:1.7; }
@@ -80,5 +70,4 @@
 .wm-daily-quiet-placeholder > span > span > i { display:block; width:70%; height:12px; border-radius:4px; background:#edf6f8; }
 .wm-daily-quiet-placeholder > span > span > i:last-child { width:40%; }
 .wm-daily-picks :focus-visible { outline:3px solid #007e98; outline-offset:3px; }
-@media(max-width:360px) { .wm-daily-preview { gap:6px; padding:16px 14px; } .wm-daily-preview-covers { padding-inline:0; } .wm-daily-preview-covers > span { width:42px; height:63px; } .wm-daily-preview-copy > strong { font-size:17px; } .wm-daily-sheet-body { padding-inline:16px; } .wm-daily-sheet-heading { padding-inline:16px; } .wm-daily-work { gap:9px; } .wm-daily-cover-link { flex-basis:76px; width:76px; min-height:128px; } .wm-daily-cover-link > .wm-work-cover { min-height:128px; } .wm-daily-detail { font-size:12px; } .wm-daily-watch { flex-basis:54px; } .wm-daily-book-disc { width:48px; height:48px; } .match-module.match-cyan .wm-daily-work-copy > h3 { font-size:19px; } }
-@media(prefers-reduced-motion:reduce) { .wm-daily-sheet { transition:none; } }
+@media(max-width:360px) { .wm-daily-preview { gap:6px; padding:16px 14px; } .wm-daily-preview-covers { padding-inline:0; } .wm-daily-preview-covers > span { width:42px; height:63px; } .wm-daily-preview-copy > strong { font-size:17px; } .wm-daily-sheet-body,.wm-daily-sheet-heading { padding-inline:16px; } .match-module.match-cyan .wm-daily-title-line > h3 { font-size:21px; } }

@@ -8,10 +8,11 @@ import { safeOfficialWorkUrl } from '../../src/features/match/config/workDetailP
 import { persistedSelectionKey, resolvePersistedSelection } from '../../src/features/match/server/dailyRecommendation/persistentSelection.mjs';
 import { dailyWindow } from '../../src/features/match/server/dailyRecommendation/policy.mjs';
 import { DAILY_PROGRESS_MESSAGES } from '../../src/features/match/config/dailyPicksPresentation.mjs';
+import { dailyWorkKeywords } from '../../src/features/match/server/dailyRecommendation/matchReason.mjs';
 const require=createRequire(import.meta.url),ts=require('typescript');
 function load({approved=true,enabled=true,available=true,select=async()=>({items:[{canonicalWebtoonId:'selected',title:'작품',platform:'플랫폼'}]}),live=true,warn=false,hold=false,publicRecommendation=null,officialUrl='https://comic.naver.com/webtoon/list?titleId=123'}={}) {
  const queries=[];
- let saved=null, key=null, revision='1', reasonRuns=0, explanationUpdates=0;
+ let saved=null, key=null, revision='1', collection=[], reasonRuns=0, explanationUpdates=0;
  const repository={
   read:async(_profile,next)=>key===next?saved:null,
   claim:async(_profile,next)=>{if(hold)return null;key=next;saved=null;return 'token';},
@@ -21,7 +22,7 @@ function load({approved=true,enabled=true,available=true,select=async()=>({items
  };
  const database=async(strings,...values)=>{
   const text=strings.join('?');queries.push({text,values});assert.doesNotMatch(text,/\b(?:insert|update|delete)\b/i);
-  if(text.includes('snapshot_data'))return [{snapshot_id:'snapshot',profile_id:'profile',completed_at:'2026-11-04T00:00:00Z',question_set_version:'version',catalog_revision:revision,snapshot_data:{},answers:{appeal:['actual-choice'],...(warn?{avoidance:['avoid_repetition']}: {})},recommendations:[]}];
+  if(text.includes('snapshot_data'))return [{snapshot_id:'snapshot',profile_id:'profile',completed_at:'2026-11-04T00:00:00Z',question_set_version:'version',catalog_revision:revision,snapshot_data:{},answers:{appeal:['actual-choice'],...(warn?{avoidance:['avoid_repetition']}: {})},recommendations:[],collection}];
   return live?[{canonical_webtoon_id:'selected',title:'작품',platform:'플랫폼',main_genre:'fantasy',official_url:officialUrl,cover_url:null,recommendation:publicRecommendation,raw_data:{private:true},personalFit:.99,avoidance_tag_scores:warn?{progression_fatigue:3}:{}}]:[];
  };
  const filename=new URL('../../src/features/match/server/dailyRecommendationStore.ts',import.meta.url);
@@ -32,14 +33,14 @@ function load({approved=true,enabled=true,available=true,select=async()=>({items
   './dailyRecommendation/policy.mjs':{DAILY_INPUT_MAPPING_APPROVED:approved,DAILY_SELECTION_VERSION:'runtime02',dailyWindow},
   './dailySelectionRepository':{dailySelectionRepository:()=>repository},
   './dailyRecommendation/persistentSelection.mjs':{persistedSelectionKey,resolvePersistedSelection},
-  './dailyRecommendation/matchReason.mjs':{dailyMatchReason:()=>{reasonRuns++;return {version:2,summary:'내 취향과 겹치는 성장 요소가 있어요.',labels:['성장']};}},
+  './dailyRecommendation/matchReason.mjs':{dailyWorkKeywords,dailyMatchReason:()=>{reasonRuns++;return {version:3,summary:'내 취향과 겹치는 성장 요소가 있어요.',labels:['성장']};}},
   '@/data/tags/tagLabels':{tagLabelMap:{}},'@/data/contentAxis/contentAxisLabels':{CONTENT_AXIS_LABELS:{}},
   '../config/workDetailPresentation.mjs':{safeOfficialWorkUrl},
   '../config/dailyPicksPresentation.mjs':{DAILY_PROGRESS_MESSAGES},
   '../config/recommendationPresentation.mjs':{recommendationGenreLabel:()=> '판타지',safeWorkCoverUrl:value=>value}};
  deps['../engine/avoidanceEngine.mjs']={matchedAvoidanceWarnings};
  vm.runInNewContext(source,{module:compiledModule,exports:compiledModule.exports,Map,Error,process:{env:enabled?{WEBTOON_DAILY_INPUT_MAPPING:'mapped-positive-v1'}:{}},require:name=>{if(!(name in deps))throw Error('UNEXPECTED_IMPORT');return deps[name];}},{filename:filename.pathname});
- return {store:compiledModule.exports,queries,reasonRuns:()=>reasonRuns,explanationUpdates:()=>explanationUpdates,ageExplanation:()=>{saved.items[0].matchReason.version=1;},bumpCatalog:()=>{revision=String(Number(revision)+1);}};
+ return {setCollection:value=>{collection=value;},store:compiledModule.exports,queries,reasonRuns:()=>reasonRuns,explanationUpdates:()=>explanationUpdates,ageExplanation:()=>{saved.items[0].matchReason.version=1;},bumpCatalog:()=>{revision=String(Number(revision)+1);}};
 }
 test('real selection is the default without an environment flag',async()=>{
  const {store}=load({enabled:false});assert.equal((await store.getRuntimeDailyTastePicks('public')).mode,'personalized');
@@ -65,7 +66,7 @@ test('only original evidence enters selection; public response contains no inter
  assert.match(queries[0].text,/order by s.completed_at desc, s.snapshot_id desc/);
  assert.equal(input.liveCatalog[0].canonicalWebtoonId,'selected','live availability enters engine before selection');
  assert.equal(result.mode,'personalized');assert.equal(result.items.length,1);
- assert.deepEqual(Object.keys(result.items[0]).sort(),['canonicalWebtoonId','coverUrl','mainGenreLabel','matchReason','officialUrl','platform','title']);
+ assert.deepEqual(Object.keys(result.items[0]).sort(),['canonicalWebtoonId','coverUrl','keywords','mainGenreLabel','matchReason','officialUrl','platform','title']);
  assert.equal(result.items[0].officialUrl,'https://comic.naver.com/webtoon/list?titleId=123');
  assert.equal(result.items[0].matchReason.labels[0],'성장');
  assert.doesNotMatch(JSON.stringify(result),/"(?:profileId|answers|personalFit|candidateOverallFit|raw_data|seedSha|vector|quality)"/i);
@@ -110,8 +111,20 @@ test('cached legacy explanations upgrade once without rerunning selection or ext
  ageExplanation();
  const stages=[],second=await store.getRuntimeDailyTastePicks('public',{onProgress:stage=>stages.push(stage)});
  assert.equal(runs,1);assert.equal(reasonRuns(),2);assert.equal(explanationUpdates(),1);
- assert.equal(second.expiresAt,first.expiresAt);assert.equal(second.items[0].matchReason.version,2);
+ assert.equal(second.expiresAt,first.expiresAt);assert.equal(second.items[0].matchReason.version,3);
  assert.deepEqual(stages,['checking','readying']);
  await store.getRuntimeDailyTastePicks('public');
  assert.equal(reasonRuns(),2);assert.equal(explanationUpdates(),1);
+});
+
+test('rating and collection membership changes invalidate stored daily picks without leaking private fields',async()=>{
+ let runs=0;const h=load({select:async input=>{runs++;assert.ok(Array.isArray(input.collection));return {items:[{canonicalWebtoonId:'selected',title:'작품',platform:'플랫폼'}]};}});
+ await h.store.getRuntimeDailyTastePicks('public');await h.store.getRuntimeDailyTastePicks('public');assert.equal(runs,1);
+ h.setCollection([{canonicalWebtoonId:'rated',rating:3,recommended:false,recommendation:{tagScores:{growth:3}},affectsTaste:true}]);
+ const updated=await h.store.getRuntimeDailyTastePicks('public');assert.equal(runs,2);
+ h.setCollection([{canonicalWebtoonId:'rated',rating:5,recommended:false,recommendation:{tagScores:{growth:3}},affectsTaste:true}]);
+ await h.store.getRuntimeDailyTastePicks('public');assert.equal(runs,3);
+ assert.doesNotMatch(JSON.stringify(updated),/"(?:rating|privateMemo|collection|tasteVector)"/);
+ const evidence=h.queries.find(query=>query.text.includes('as collection')).text;
+ assert.doesNotMatch(evidence,/private_memo|enjoyment|impressions|highlights/);
 });

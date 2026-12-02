@@ -30,7 +30,7 @@ function normalize(scoreMap, keys) {
   return Object.fromEntries(keys.map((key) => [key, (scoreMap[key] ?? 0) / total]));
 }
 
-function vectorSimilarity(leftValue, rightValue) {
+function vectorComparison(leftValue, rightValue) {
   const left = positiveScores(leftValue);
   const right = positiveScores(rightValue);
   if (!Object.keys(left).length || !Object.keys(right).length) return null;
@@ -49,7 +49,74 @@ function vectorSimilarity(leftValue, rightValue) {
     normalizedRight[key] ?? 0,
   )));
 
-  return round(clamp(cosine * 0.7 + overlap * 0.3));
+  return {
+    left, right, keys, normalizedLeft, normalizedRight,
+    magnitudeProduct: leftMagnitude * rightMagnitude,
+    cosine, overlap,
+    similarity: round(clamp(cosine * 0.7 + overlap * 0.3)),
+  };
+}
+
+function vectorSimilarity(leftValue, rightValue) {
+  return vectorComparison(leftValue, rightValue)?.similarity ?? null;
+}
+
+/** Public explanations use the exact canonical vectors used by FIT, without exposing raw vectors. */
+export function recommendationFitEvidence(userTasteVector, recommendation, seed, labelsByAxis) {
+  const workVector = recommendationToTasteVector(recommendation, seed);
+  return Object.fromEntries(Object.keys(AXIS_WEIGHTS).map(axis => {
+    const comparison = vectorComparison(
+      axis === 'typeScores' ? flattenTypeScores(userTasteVector?.[axis]) : userTasteVector?.[axis],
+      axis === 'typeScores' ? flattenTypeScores(workVector[axis]) : workVector[axis],
+    );
+    if (!comparison) return [axis, { comparable: false, components: null, matchingElements: [], shared: [], readerEmphasis: [], workEmphasis: [], comparisons: [], readerProfile: [], workProfile: [] }];
+    const { left, right, keys, normalizedLeft: a, normalizedRight: b } = comparison;
+    const labels = labelsByAxis?.[axis] ?? {};
+    const rankedLabels = strength => [...new Set(keys.filter(key => labels[key] && strength(key) > .000001)
+      .sort((x, y) => strength(y) - strength(x) || x.localeCompare(y)).map(key => labels[key]))].slice(0, 3);
+    // Normalize over the complete axis first. Truncating the visible list must
+    // never inflate shares, and raw vector keys stay on the server.
+    const byLabel = new Map();
+    const matchingByLabel = new Map();
+    for (const key of keys) {
+      if (typeof labels[key] !== 'string') continue;
+      const label = labels[key];
+      const previous = byLabel.get(label) ?? { label, readerShare: 0, workShare: 0 };
+      previous.readerShare += a[key]; previous.workShare += b[key];
+      byLabel.set(label, previous);
+      if (left[key] > 0 && right[key] > 0) {
+        const match = matchingByLabel.get(label) ?? { label, primaryContribution: 0, overlapContribution: 0 };
+        match.primaryContribution += left[key] * right[key] / comparison.magnitudeProduct;
+        match.overlapContribution += Math.min(a[key], b[key]);
+        matchingByLabel.set(label, match);
+      }
+    }
+    const namedShares = [...byLabel.values()];
+    const publicRow = row => ({ label: row.label, readerShare: round(row.readerShare), workShare: round(row.workShare) });
+    const profile = side => [...namedShares].filter(row => row[side] > 0)
+      .sort((x, y) => y[side] - x[side] || x.label.localeCompare(y.label)).slice(0, 3).map(publicRow);
+    const comparisons = [...namedShares]
+      .sort((x, y) => Math.max(y.readerShare, y.workShare) - Math.max(x.readerShare, x.workShare) || x.label.localeCompare(y.label))
+      .slice(0, 8).map(publicRow);
+    return [axis, {
+      comparable: true,
+      components: {
+        primary: { value: clamp(comparison.cosine), weight: 0.7 },
+        overlap: { value: clamp(comparison.overlap), weight: 0.3 },
+      },
+      matchingElements: [...matchingByLabel.values()]
+        .sort((x,y) => y.primaryContribution - x.primaryContribution || y.overlapContribution - x.overlapContribution || x.label.localeCompare(y.label))
+        .slice(0,6).map(item => ({ label: item.label, primaryContribution: round(item.primaryContribution), overlapContribution: round(item.overlapContribution) })),
+      hasShared: keys.some(key => Math.min(a[key], b[key]) > 0),
+      shared: rankedLabels(key => Math.min(a[key], b[key])),
+      readerOnly: rankedLabels(key => b[key] === 0 ? a[key] : 0),
+      workOnly: rankedLabels(key => a[key] === 0 ? b[key] : 0),
+      readerEmphasis: rankedLabels(key => a[key] - b[key]),
+      workEmphasis: rankedLabels(key => b[key] - a[key]),
+      comparisons,
+      readerProfile: profile('readerShare'), workProfile: profile('workShare'),
+    }];
+  }));
 }
 
 /**

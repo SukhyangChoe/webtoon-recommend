@@ -73,9 +73,14 @@ export function workIsWellMade(metadata) {
 
 export function workFitAxes(comparableAxes, displayScore) {
   return [
-    ['typeScores','세부 취향'], ['tagScores','이야기 요소'],
+    ['typeScores','장르별 이야기 유형'], ['tagScores','이야기 요소'],
     ['contentAxisScores','소재·전개'], ['artStyleScores','작화·분위기'],
   ].map(([key,label])=>({key,label,score:displayScore(comparableAxes?.find(axis=>axis.axisKey===key)?.similarity)}));
+}
+
+export function workFitAxisBand(score) {
+  if (typeof score !== 'number' || !Number.isFinite(score) || score < 0 || score > 100) return 'unavailable';
+  return score >= 90 ? 'excellent' : score >= 70 ? 'good' : score >= 50 ? 'partial' : 'explore';
 }
 
 // Explain actual shared signals, not a generic work blurb masquerading as personalization.

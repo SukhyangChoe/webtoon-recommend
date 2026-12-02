@@ -2,14 +2,29 @@ import 'server-only';
 import questionSeed from '../data/questionSeed.v0.4.json';
 import { getMatchDatabase } from './database';
 import { getLatestTasteSnapshotForAnonymousId } from './resultStore';
-import { calculateRecommendationFit } from '../engine/recommendationFitEngine.mjs';
+import { calculateRecommendationFit, recommendationFitEvidence } from '../engine/recommendationFitEngine.mjs';
 import { recommendationFitDisplayScore, recommendationFitPresentation } from '../config/recommendationFitDisplay.mjs';
 import { matchedAvoidanceWarnings } from '../engine/avoidanceEngine.mjs';
 import { recommendationGenreLabel, safeWorkCoverUrl } from '../config/recommendationPresentation.mjs';
-import { rankedWorkLabels, safeOfficialWorkUrl, sharedFitReasons, WORK_POINT_ICONS, workArtStyleCards, workStatusLabel, workIsWellMade, workFitAxes } from '../config/workDetailPresentation.mjs';
+import { rankedWorkLabels, safeOfficialWorkUrl, sharedFitReasons, WORK_POINT_ICONS, WORK_ART_STYLES, workArtStyleCards, workStatusLabel, workIsWellMade, workFitAxes } from '../config/workDetailPresentation.mjs';
 import { tagLabelMap } from '@/data/tags/tagLabels';
 import { CONTENT_AXIS_LABELS } from '@/data/contentAxis/contentAxisLabels';
 import type { WorkReadContext } from './workReadDeadline';
+import { murimResults } from '@/data/tests/murimResults';
+import { fantasyResults } from '@/data/tests/fantasyResults';
+import { romanceRopanResults } from '@/data/tests/romanceRopanResults';
+import { dramaDailyResults } from '@/data/tests/dramaDailyResults';
+import { thrillerHorrorResults } from '@/data/tests/thrillerHorrorResults';
+
+const fitEvidenceLabels = {
+  tagScores: tagLabelMap, contentAxisScores: CONTENT_AXIS_LABELS,
+  artStyleScores: Object.fromEntries(Object.entries(WORK_ART_STYLES).map(([key, value]) => [key, value.label])),
+  typeScores: Object.fromEntries([
+    { genre: 'murim', results: murimResults }, { genre: 'fantasy', results: fantasyResults },
+    { genre: 'romance_ropan', results: romanceRopanResults }, { genre: 'drama_daily', results: dramaDailyResults },
+    { genre: 'thriller_horror', results: thrillerHorrorResults },
+  ].flatMap(({ genre, results }) => results.map(result => [`${genre}.${result.branchKey}`, result.resultName]))),
+};
 
 type ScoreMap = Record<string, number>;
 type Recommendation = { tagScores?: ScoreMap; contentAxisScores?: ScoreMap; artStyleScores?: ScoreMap; avoidanceTagScores?: ScoreMap; recommendationReason?: string };
@@ -66,13 +81,14 @@ async function workFit(row: DetailRow, anonymousId?: string | null, read?: WorkR
   const presentation = fit ? recommendationFitPresentation(fit.score) : null;
   if (fit && presentation === null) console.warn('[work_fit] invalid engine score', { score: fit.score });
   const comparable = fit && fit.comparableAxes.length >= 2 && presentation !== null;
+  const evidence = comparable ? recommendationFitEvidence(snapshot!.tasteVector, row.recommendation, questionSeed, fitEvidenceLabels) : null;
   return {
     fitStatus: !snapshot ? 'test_required' as const : comparable ? 'ready' as const : 'insufficient_data' as const,
     // A warning does not depend on having enough positive axes for a fit number.
     avoidanceWarnings: matchedAvoidanceWarnings(snapshot, row.recommendation, questionSeed) as Array<{ key: string; label: string }>,
     fit: comparable ? { ...presentation!, highlighted: fit.highlighted,
       profilePublicId: snapshot!.publicProfileId, nickname: snapshot!.profileDisplayName || null,
-      axes: workFitAxes(fit.comparableAxes, recommendationFitDisplayScore),
+      axes: workFitAxes(fit.comparableAxes, recommendationFitDisplayScore).map(axis => ({ ...axis, evidence: evidence?.[axis.key] })),
       reasons: sharedFitReasons(snapshot!.tasteVector, row.recommendation, tagLabelMap, CONTENT_AXIS_LABELS, { limit: 3, descriptions: true, concise: true }) } : null,
   };
 }

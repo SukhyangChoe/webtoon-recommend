@@ -1,3 +1,4 @@
+import { lowRatingRecommendation } from '../config/collectionTastePolicy.mjs';
 import "server-only";
 
 import { normalizeRecommendationComment } from "../config/recommendationPolicy.mjs";
@@ -20,6 +21,7 @@ export type WebtoonSummary = {
 export type WebtoonRecommendationRecord = WebtoonSummary & {
   commentId: string | null;
   recommendationComment: string | null;
+  recommendationCommentEdited: boolean;
   likeCount: number;
   likedByViewer: boolean;
   recommendationVector: Record<string, unknown> | null;
@@ -28,6 +30,7 @@ export type WebtoonRecommendationRecord = WebtoonSummary & {
 export type ProfileRecommendationSummary = WebtoonSummary & {
   commentId: string | null;
   recommendationComment: string | null;
+  recommendationCommentEdited: boolean;
   likeCount: number;
   likedByViewer: boolean;
 };
@@ -53,6 +56,7 @@ type RecommendationRow = WebtoonRow & {
   profile_id: string;
   sort_order: number;
   recommendation_comment: string | null;
+  comment_edited?: boolean | null;
   like_count: number;
   liked_by_viewer: boolean;
 };
@@ -85,6 +89,7 @@ function toRecommendationSummary(row: RecommendationRow): ProfileRecommendationS
     ...toSummary(row),
     commentId: row.comment_id ?? null,
     recommendationComment: row.recommendation_comment,
+    recommendationCommentEdited: Boolean(row.comment_edited),
     likeCount: Number(row.like_count) || 0,
     likedByViewer: Boolean(row.liked_by_viewer),
   };
@@ -199,6 +204,7 @@ export async function getProfileRecommendations(publicProfileId: string, viewerA
       recommendations.sort_order,
       comments.comment_id::text,
       comments.body as recommendation_comment,
+      bool_or(comments.updated_at > comments.created_at) as comment_edited,
       webtoons.canonical_webtoon_id,
       webtoons.title,
       webtoons.platform,
@@ -247,6 +253,7 @@ export async function getRecommendationsForProfiles(profileIds: string[], viewer
       recommendations.sort_order,
       comments.comment_id::text,
       comments.body as recommendation_comment,
+      bool_or(comments.updated_at > comments.created_at) as comment_edited,
       webtoons.canonical_webtoon_id,
       webtoons.title,
       webtoons.platform,
@@ -316,6 +323,15 @@ export async function replaceProfileRecommendations(input: { publicProfileId: st
     const profileId = profiles[0]?.profile_id;
     if (!profileId) throw new Error("RESULT_OWNER_MISMATCH");
 
+    if (ids.length) {
+      const library = await sql`select canonical_webtoon_id,rating from public.match_library_entries
+        where profile_id=${profileId}::uuid and canonical_webtoon_id=any(${ids}::text[])`;
+      if (library.length !== ids.length) throw new Error('LIBRARY_ENTRY_REQUIRED');
+      const lowRated=library.filter(row=>lowRatingRecommendation(row.rating==null?null:Number(row.rating)));
+      if(lowRated.length){const members=await sql`select canonical_webtoon_id from public.match_profile_recommendations where profile_id=${profileId}::uuid`;
+        if(lowRated.some(row=>!members.some(member=>member.canonical_webtoon_id===row.canonical_webtoon_id)))throw Error('LOW_RATING_CONFIRMATION_REQUIRED');}
+    }
+
     const current = await sql<{ canonical_webtoon_id: string; recommendation_comment: string | null }[]>`
       select canonical_webtoon_id, body as recommendation_comment
       from public.match_recommendation_comments
@@ -328,7 +344,7 @@ export async function replaceProfileRecommendations(input: { publicProfileId: st
     let available: WebtoonRow[] = [];
     if (ids.length) {
       available = await sql<WebtoonRow[]>`
-        select * from public.lock_recommendation_catalog(${ids}::text[])
+        select * from public.lock_personal_recommendation_catalog(${ids}::text[])
       `;
       if (available.length !== ids.length) throw new Error("WEBTOON_NOT_AVAILABLE");
       // Check trusted, current DB metadata before any list mutation. The row lock
@@ -378,6 +394,7 @@ export async function replaceProfileRecommendations(input: { publicProfileId: st
         recommendations.sort_order,
         comments.comment_id::text,
         comments.body as recommendation_comment,
+        bool_or(comments.updated_at > comments.created_at) as comment_edited,
         webtoons.canonical_webtoon_id,
         webtoons.title,
         webtoons.platform,

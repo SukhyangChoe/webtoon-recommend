@@ -1,5 +1,5 @@
 {
-  "version": "question-seed-v04-current-genres-v2",
+  "version": "question-seed-v04-collection-taste-v3",
   "status": "ACTIVE",
   "personalizedReleaseAllowed": true,
   "engine": "runtime02-20261104-r9-v183-v8",
@@ -8,7 +8,9 @@
     "refreshAt": "local_midnight",
     "refreshImmediatelyOn": [
       "original_answers_change",
-      "registered_recommendations_change"
+      "registered_recommendations_change",
+      "collection_work_added_or_removed",
+      "collection_rating_changed"
     ],
     "maxWorks": 3,
     "reExposureCooldownDays": 0,
@@ -21,7 +23,8 @@
     "useClickAsPositive": false,
     "useExposureAsPositive": false,
     "useSuppliedSampleUserHistories": false,
-    "rawInternalScoresInPublicApi": false
+    "rawInternalScoresInPublicApi": false,
+    "usePrivateMemo": false
   },
   "mappings": [
     {
@@ -30,13 +33,14 @@
       "exactness": "Seed direct mappings are exact; composite/partial/type hints remain related. Quiz primary is HIGH, never mandatory."
     },
     {
-      "input": "current registered recommendations",
-      "target": "ordinary positive reference modes; exclude registered works; no invented strong-positive or consumed history"
+      "input": "collection overall ratings and recommendation membership",
+      "target": "one canonical weighted taste profile; current-intent input, no extra equal-weight reference modes; exclude every collection work",
+      "source": "Shared applyCollectionTaste; original test and current live public-safe vectors, blended once. No memo, review text or optional gauges in evidence."
     },
     {
       "input": "9 genres / genre choices / episode duels",
       "target": "one soft currentIntent requirement with existing nine-genre projection",
-      "source": "Latest original snapshot plus current publicly available registered work vectors; same applyRecommendationTaste as result page; blend exactly once. Rounded stars are never fed into selection.",
+      "source": "Same once-blended applyCollectionTaste as results, work FIT and compatibility; each canonical ID once. Display stars are never selection input.",
       "support": "Candidate genre-mass-weighted average of viewer genre affinity / viewer peak. One HIGH requirement; no hard genre gate, quotas, fake example tags, or diversification bonus.",
       "implementation": "Scoped explicit-requirements adapter; pinned 02 files unchanged"
     },
@@ -48,5 +52,25 @@
   "runtimeBoundary": {
     "catalog": "Pinned verified 02 v8 identity and eligibility intersect current live public-safe catalog before selection; no silent catalog replacement.",
     "deployment": "Install verified private runtime separately; missing/failed runtime returns a controlled error, never fixed works."
+  },
+  "collectionTastePolicy": {
+    "version": "collection-rating-weighted-v1",
+    "positiveWeights": {
+      "3": 0.2,
+      "3.5": 0.4,
+      "4": 0.6,
+      "4.5": 0.8,
+      "5": 1
+    },
+    "recommendationWeight": 1,
+    "unratedWithoutRecommendation": 0,
+    "belowThreeWithoutRecommendation": 0,
+    "blend": "W/(W+4), no fixed test floor; per-axis usable evidence only",
+    "duplicates": "canonical ID once",
+    "missingAxis": "retain test evidence",
+    "avoidance": "original direct choices unchanged",
+    "privateMemo": "not used",
+    "lowRatedRecommendation": "explicit confirmation; public rating unchanged",
+    "negativeRatings": "preserved as reader records; never subtract entire vectors or infer avoidance"
   }
 }

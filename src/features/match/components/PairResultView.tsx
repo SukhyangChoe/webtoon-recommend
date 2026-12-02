@@ -30,6 +30,7 @@ type RecommendedWebtoon = {
   mainGenre: string;
   mainGenreLabel: string;
   recommendationComment: string | null;
+  recommendationCommentEdited?: boolean;
   likeCount: number;
   likedByViewer: boolean;
   recommenderPublicProfileId: string | null;

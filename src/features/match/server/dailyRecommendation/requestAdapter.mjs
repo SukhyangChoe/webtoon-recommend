@@ -1,8 +1,9 @@
+import { collectionTasteSources, collectionWorkWeight } from '../../config/collectionTastePolicy.mjs';
 import { getPrimarySelectionWeights, getSettingWeights } from '../../engine/selectionPolicy.mjs';
 import { DAILY_INPUT_VERSION } from './policy.mjs';
 import { readerAvoidanceKeys } from '../../engine/avoidanceEngine.mjs';
 import { buildTasteSnapshot } from '../../engine/resultEngine.mjs';
-import { applyRecommendationTaste } from '../../engine/recommendationTasteEngine.mjs';
+import { applyCollectionTaste } from '../../engine/recommendationTasteEngine.mjs';
 
 /**
  * Structured UI evidence, NOT fabricated user speech. Use original answers and
@@ -57,16 +58,30 @@ export function buildDailyRequest(input, questionSeed, context) {
     return { eventId: `registration:${item.canonicalWebtoonId}:${item.createdAt}`, workId: item.canonicalWebtoonId,
       at: item.createdAt, reaction: 'positive', quote, contentForm: 'webtoon', evidenceOrigin: 'EXPLICIT_RECOMMENDATION_REGISTRATION' };
   });
-  // Reuse the result page's exact nine-genre projection and 20:80 test/work
+  // Reuse the result page's exact nine-genre projection and rating-weighted test/collection
   // blend, once. Rounded display stars are not numeric recommendation input.
   const original = input.snapshotData || buildTasteSnapshot({ seed: questionSeed, answers: input.answers,
     profileId: input.profileId, snapshotId: input.snapshotId, completedAt: input.completedAt });
-  const vectors = registrations.filter(item => item.affectsTaste !== false)
-    .map(item => item.recommendation || context.byId.get(item.canonicalWebtoonId)?.recommendation).filter(Boolean);
-  const current = applyRecommendationTaste(original, vectors, questionSeed);
+  const collection = collectionTasteSources(input);
+  const current = applyCollectionTaste(original, collection, questionSeed);
+  // Production supplies collection evidence. Use its once-blended vectors as
+  // current intent, rather than reasserting the quiz at full strength as well.
+  if (Array.isArray(input.collection)) {
+    requirements.length = 0;
+    const quote = '현재 취향 벡터: 원본 테스트와 컬렉션 별점·추천 가중평균 (중복 반영 없음)';
+    lines.push(quote);
+    const vector = current.tasteVector;
+    const mappings = Object.entries(fields).flatMap(([axis, field]) => {
+      const scores = axis === 'type' ? Object.assign({}, ...Object.values(vector[field] ?? {})) : vector[field] ?? {};
+      return Object.entries(scores).filter(([key, score]) => known[axis].has(key) && score > 0)
+        .map(([key, score]) => ({ axis, key, score, relation: 'exact' }));
+    });
+    if (mappings.length) requirements.push({ id: 'webtoonfit_current_taste', canonicalKey: 'webtoonfit_current_taste', quote,
+      importance: 'HIGH', mappings, serviceTasteVector: vector });
+  }
   const genrePreference = current.tasteVector.genreScores;
   if (Object.values(genrePreference).some(value => value > 0)) {
-    const quote = '현재 취향 결과의 9개 장르 선호 (원본 테스트·대결 답변 및 현재 내 추천작 반영)';
+    const quote = '현재 취향 결과의 9개 장르 선호 (원본 테스트·대결 답변 및 현재 컬렉션 감상 반영)';
     lines.push(quote);
     // One preference group, not nine independent votes or a hard genre gate.
     requirements.push({ id: 'webtoonfit_current_genres', canonicalKey: 'webtoonfit_current_genres', quote,
@@ -76,8 +91,8 @@ export function buildDailyRequest(input, questionSeed, context) {
   const req = {
     schemaVersion: 'webtoon_fit_request_v1', userId: input.profileId, sourceText,
     priorHistoryStatus: 'UNKNOWN', outputLanguage: 'ko', targetMarket: 'KR', ageEligibility: 'UNKNOWN',
-    referenceWorkIds: events.map(event => event.workId), reactionEvents: events,
-    directPreferences: [], directAvoidances: [], knownExcludedWorkIds: events.map(event => event.workId),
+    referenceWorkIds: Array.isArray(input.collection) ? [] : events.map(event => event.workId), reactionEvents: Array.isArray(input.collection) ? [] : events,
+    directPreferences: [], directAvoidances: [], knownExcludedWorkIds: [...new Set([...events.map(event => event.workId), ...collection.map(item => item.canonicalWebtoonId)])],
     relationEnabled: true, applyQualityShadow: false,
   };
   // Do not turn broad genre cards/duels into every example content tag, or turn
@@ -89,6 +104,7 @@ export function buildDailyRequest(input, questionSeed, context) {
     req.activeModeEvidence = { quote: lines[0] };
   }
   return { request: req, audit: { status: 'ACTIVE', version: DAILY_INPUT_VERSION, provenance, unmapped, genrePreference,
+    collectionWeightSum: collection.reduce((total, item) => total + collectionWorkWeight(item), 0),
     avoidanceKeys: readerAvoidanceKeys({ answers: input.answers }, questionSeed),
     limitations: ['Genre is a soft preference group, not a hard genre quota; avoidance is selection preference, not a display-score penalty.',
       'Registered recommendations supply ordinary positive evidence, not strong-positive or a claim that a work was read.'] } };

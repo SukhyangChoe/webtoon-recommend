@@ -9,7 +9,7 @@ export function showRecommendationNudge(path) {
   const pathname = path.split('?')[0];
   return pathname.startsWith('/match/') && pathname !== '/match/'
     && !/^\/match\/test(?:\/|$)/.test(pathname) && pathname !== '/match/result/building'
-    && !/\/recommendations\/?$/.test(pathname);
+    && !/\/(recommendations|library)\/?$/.test(pathname);
 }
 
 /** Only a personal result, pair result or work detail can be a post-registration destination. */

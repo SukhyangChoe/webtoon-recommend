@@ -42,6 +42,12 @@ export function MatchResultView({ publicProfileId }: { publicProfileId: string }
   const resultTracked = useRef(false);
 
   useEffect(() => {
+    const changed=(event:Event)=>{const detail=(event as CustomEvent).detail;if(detail?.profileId===publicProfileId&&(detail.tasteChanged||detail.membershipChanged))setRetry(value=>value+1);};
+    window.addEventListener('match-library-changed',changed);window.addEventListener('match-recommendations-changed',changed);
+    return()=>{window.removeEventListener('match-library-changed',changed);window.removeEventListener('match-recommendations-changed',changed);};
+  },[publicProfileId]);
+
+  useEffect(() => {
     let active = true;
     const controller = new AbortController();
     const load = async () => {
@@ -133,7 +139,7 @@ export function MatchResultView({ publicProfileId }: { publicProfileId: string }
   if (!result) return <main className="match-page wm-screen wm-result-screen wm-result-loading"><section className="match-card match-hero"><h1>{loadError || '이 결과를 찾지 못했어요'}</h1><button className="match-button" onClick={() => {setLoading(true);setRetry(value=>value+1);}}>다시 불러오기</button><Link href="/match">홈으로</Link></section></main>;
   const leadGenre = result.topGenres[0];
   const persona = personalArchetypeFor(leadGenre?.genreKey);
-  const relationshipLabel = result.activeChallengeCode ? '내 취향 관계도' : '관계도 만들기';
+  const relationshipLabel = result.activeChallengeCode ? '내 관계도' : '관계도 만들기';
   return <main className="match-page match-result-page wm-screen wm-result-screen">
     {loadError ? <p role="status" className="wm-load-error">저장된 결과를 표시하고 있어요. <button onClick={()=>setRetry(value=>value+1)}>최신 결과 다시 불러오기</button></p> : null}
     <section className="wm-result-hero">
@@ -150,10 +156,10 @@ export function MatchResultView({ publicProfileId }: { publicProfileId: string }
       <TasteProfile details={result.wellMatchedDetails ?? result.wellMatchedLabels.map((value) => ({ category: "취향", value }))} lessMatchedLabels={result.lessMatchedLabels} />
       <ReaderExplanation explanation={result.readerExplanation} />
       {result.canManage || result.ownerActionPending ? <DailyTastePicks key={`${publicProfileId}:${retry}`} publicProfileId={publicProfileId} verified={Boolean(result.canManage)} /> : null}
-      <section className="wm-panel"><div className="wm-panel-heading wm-recommendations-heading"><h2><MatchIcon name="book" />{result.canManage ? "내 추천작" : `${result.nickname ?? "이 사용자"}님의 추천작`}</h2>{result.canManage ? <Link href={`/match/result/${publicProfileId}/recommendations`} aria-label="내 추천작 관리"><MatchIcon name="settings" /><span>관리</span></Link> : null}</div><PersonalRecommendationCarousel items={recommendations} publicProfileId={publicProfileId} onEdit={result.canManage ? setEditingWork : undefined} registrationHref={result.canManage ? `/match/result/${publicProfileId}/recommendations` : undefined} /></section>
+      <section className="wm-panel"><div className="wm-panel-heading wm-recommendations-heading"><h2><MatchIcon name="book" />{result.canManage ? "내 추천작" : `${result.nickname ?? "이 사용자"}님의 추천작`}</h2>{result.canManage ? <Link href={`/match/result/${publicProfileId}/library`}><span>내 컬렉션</span><MatchIcon name="chevron" /></Link> : null}</div><PersonalRecommendationCarousel items={recommendations} publicProfileId={publicProfileId} onEdit={result.canManage ? setEditingWork : undefined} registrationHref={result.canManage ? `/match/result/${publicProfileId}/recommendations` : undefined} /></section>
     </div>
     <MatchActionBar label="취향 결과 바로가기" className="wm-result-actions">
-      {result.canManage ? <Link className="match-button match-button--secondary" href={result.activeChallengeCode ? `/match/c/${encodeURIComponent(result.activeChallengeCode)}/ranking` : '/match/challenge/new'}><span className="wm-action-label">{relationshipLabel}</span><MatchIcon name="chevron" /></Link> : result.ownerActionPending ? <button className="match-button match-button--secondary wm-result-action-preview" type="button" disabled aria-label={`${relationshipLabel}, 확인 중`}><span className="wm-action-label">{relationshipLabel}</span><MatchIcon name="chevron" /></button> : null}
+      {result.canManage ? <Link className="match-button match-button--secondary wm-relationship-action" href={result.activeChallengeCode ? `/match/c/${encodeURIComponent(result.activeChallengeCode)}/ranking` : '/match/challenge/new'}><span className="wm-action-label">{relationshipLabel}</span></Link> : result.ownerActionPending ? <button className="match-button match-button--secondary wm-result-action-preview wm-relationship-action" type="button" disabled aria-label={`${relationshipLabel}, 확인 중`}><span className="wm-action-label">{relationshipLabel}</span></button> : null}
       <Link className="match-button match-button--secondary" href={`/match/share/personal?profilePublicId=${publicProfileId}`} aria-label="내 취향 결과를 Threads에 공유"><MatchIcon name="share" />공유</Link>
       <MatchCopyLinkButton key={`${publicProfileId}:${result.canManage}:${result.ownerActionPending}:${result.activeChallengeCode ?? ''}`} challengeCode={result.ownerActionPending ? null : result.canManage ? result.activeChallengeCode ?? null : undefined} />
     </MatchActionBar>

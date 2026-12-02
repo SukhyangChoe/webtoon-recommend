@@ -1,3 +1,4 @@
+import { COLLECTION_TEST_PRIOR_WEIGHT } from '../config/collectionTastePolicy.mjs';
 import { MATCH_VERSIONS } from "../config/versions.mjs";
 
 export const MATCH_TASTE_VECTOR_VERSION = MATCH_VERSIONS.tasteVector;
@@ -215,13 +216,17 @@ export function recommendationToTasteVector(recommendation, seed) {
   };
 }
 
-function averageScoreMaps(vectors) {
+function averageScoreMaps(vectors, weights = vectors.map(() => 1)) {
   if (!vectors.length) return {};
-  const clean = vectors.map(boundedScoreMap);
+  const entries = vectors.map((vector, index) => ({ map: boundedScoreMap(vector), weight: weights[index] ?? 0 }))
+    .filter(item => item.weight > 0 && Object.values(item.map).some(value => value > 0));
+  const clean = entries.map(item => item.map);
+  const total = sum(entries.map(item => item.weight));
+  if (!total) return {};
   const keys = [...new Set(clean.flatMap((item) => Object.keys(item)))];
   return Object.fromEntries(keys.map((key) => [
     key,
-    round(sum(clean.map((item) => item[key] ?? 0)) / clean.length),
+    round(sum(entries.map((item) => (item.map[key] ?? 0) * item.weight)) / total),
   ]).filter(([, score]) => score > 0));
 }
 
@@ -238,23 +243,24 @@ function blendMap(base, recommendationAverage, recommendationWeight) {
   ]).filter(([, score]) => score > 0));
 }
 
-export function blendTasteVectors(baseVector, recommendations, recommendationWeight, seed) {
+export function blendTasteVectors(baseVector, recommendations, recommendationWeight, seed, weights) {
   const workVectors = recommendations.map((item) => recommendationToTasteVector(item, seed));
-  const average = {
-    genreScores: averageScoreMaps(workVectors.map((item) => item.genreScores)),
-    tagScores: averageScoreMaps(workVectors.map((item) => item.tagScores)),
-    contentAxisScores: averageScoreMaps(workVectors.map((item) => item.contentAxisScores)),
-    artStyleScores: averageScoreMaps(workVectors.map((item) => item.artStyleScores)),
-    typeScores: averageScoreMaps(workVectors.map((item) => flattenTypeScores(item.typeScores))),
+  const axisMaps = key => workVectors.map(item => key === 'typeScores' ? flattenTypeScores(item[key]) : item[key]);
+  const average = Object.fromEntries(['genreScores', 'tagScores', 'contentAxisScores', 'artStyleScores', 'typeScores']
+    .map(key => [key, averageScoreMaps(axisMaps(key), weights)]));
+  const axisWeight = key => {
+    if (!weights) return recommendationWeight;
+    const total = sum(axisMaps(key).map((map, i) => Object.values(map ?? {}).some(value => value > 0) ? weights[i] : 0));
+    return total > 0 ? total / (total + COLLECTION_TEST_PRIOR_WEIGHT) : 0;
   };
   return {
     vectorVersion: MATCH_TASTE_VECTOR_VERSION,
-    genreScores: blendMap(baseVector.genreScores, average.genreScores, recommendationWeight),
-    typeScores: nestTypeScores(blendMap(flattenTypeScores(baseVector.typeScores), average.typeScores, recommendationWeight)),
-    tagScores: blendMap(baseVector.tagScores, average.tagScores, recommendationWeight),
+    genreScores: blendMap(baseVector.genreScores, average.genreScores, axisWeight('genreScores')),
+    typeScores: nestTypeScores(blendMap(flattenTypeScores(baseVector.typeScores), average.typeScores, axisWeight('typeScores'))),
+    tagScores: blendMap(baseVector.tagScores, average.tagScores, axisWeight('tagScores')),
     // 작품의 avoidance는 작품의 부담 요소다. 추천했다고 사용자의 불호가 되지는 않으므로 직접 응답만 유지한다.
     avoidanceTagScores: numericMap(baseVector.avoidanceTagScores),
-    contentAxisScores: blendMap(baseVector.contentAxisScores, average.contentAxisScores, recommendationWeight),
-    artStyleScores: blendMap(baseVector.artStyleScores, average.artStyleScores, recommendationWeight),
+    contentAxisScores: blendMap(baseVector.contentAxisScores, average.contentAxisScores, axisWeight('contentAxisScores')),
+    artStyleScores: blendMap(baseVector.artStyleScores, average.artStyleScores, axisWeight('artStyleScores')),
   };
 }

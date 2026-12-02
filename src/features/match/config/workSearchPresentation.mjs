@@ -4,7 +4,7 @@ export const WORK_SEARCH_STATE_KEY = 'webtoon-match:work-search:dropdown-v4';
 
 export function showFloatingSearch(path) {
   const pathname = path.split(/[?#]/)[0];
-  return (pathname === '/match' || pathname.startsWith('/match/')) && !pathname.startsWith('/match/test/') && pathname !== '/match/result/building' && pathname !== '/match/search' && !/^\/match\/result\/[\w-]+\/recommendations\/?$/.test(pathname);
+  return (pathname === '/match' || pathname.startsWith('/match/')) && !pathname.startsWith('/match/test/') && pathname !== '/match/result/building' && pathname !== '/match/search' && !/^\/match\/result\/[\w-]+\/(recommendations|library)\/?$/.test(pathname);
 }
 
 export function searchBackPath(value) {

@@ -1,10 +1,7 @@
-/* Shared reading scale, based on the detailed compatibility screen.
-   Large hero titles and numeric scores retain their existing visual hierarchy. */
+/* Shared reading scale based on the approved daily-picks sheet.
+   Role tokens live in app/typography.css; decorative comics and large scores
+   retain their own styles. Load after feature styles for a single UI baseline. */
 .match-module.match-cyan, .wm-dialog-backdrop, .wm-work-dialog {
-  --wm-font-body: 16px;
-  --wm-font-secondary: 14px;
-  --wm-font-caption: 12px;
-  --wm-font-section: 19px;
   font-size: var(--wm-font-body);
   line-height: 1.6;
 }
@@ -22,7 +19,7 @@
   font-size: var(--wm-font-secondary);
   line-height: 1.6;
 }
-.match-module.match-cyan :is(.match-genre-card h2, .match-duel-card h2, .match-ranked-card strong, .match-check-row strong, .match-challenge-form label > span:first-child) {
+.match-module.match-cyan :is(.match-ranked-card strong, .match-check-row strong, .match-challenge-form label > span:first-child) {
   font-size: var(--wm-font-body);
   line-height: 1.5;
 }
@@ -66,9 +63,212 @@
 .match-module.match-cyan :is(.wm-relationship-owner > span:last-child, .wm-relationship-node > span:last-child, .wm-participants-panel > summary > small, .wm-closed-badge, .wm-list-sort) { font-size: var(--wm-font-caption); }
 .match-module.match-cyan .wm-relationship-filters button { font-size: var(--wm-font-secondary); white-space: normal; overflow-wrap: anywhere; line-height: 1.4; }
 .match-module.match-cyan .wm-relationship-filters small { font-size: var(--wm-font-caption); }
-.wm-dialog :is(.wm-pair-summary h2, .wm-hide-confirm h2) { font-size: 19px; line-height: 1.5; }
-.wm-dialog :is(.wm-pair-summary header p, .wm-pair-summary-genres > span, .wm-pair-summary-genres b, .wm-pair-summary-genres p, .wm-private-pair-note, .wm-hide-confirm p) { font-size: 14px; line-height: 1.6; }
+.wm-dialog :is(.wm-pair-summary h2, .wm-hide-confirm h2) { font-size: var(--wm-font-section); line-height: 1.5; }
+.wm-dialog :is(.wm-pair-summary header p, .wm-pair-summary-genres > span, .wm-pair-summary-genres b, .wm-pair-summary-genres p, .wm-private-pair-note, .wm-hide-confirm p) { font-size: var(--wm-font-body); line-height: 1.6; }
 /* Compact multi-action footers use the same secondary size as pair results. */
-.match-module.match-cyan .wm-action-bar .match-button { font-size: var(--wm-font-secondary); }
+.match-module.match-cyan .wm-action-bar .match-button { font-size: var(--wm-font-nav); }
 /* Shared immersive work titles must not inherit ordinary section-heading styles. */
-.match-module.match-cyan .wm-recommendation-card .wm-pair-work-title :is(h3, h4) { font-size: 18px; line-height: 1.5; }
+.match-module.match-cyan .wm-recommendation-card .wm-pair-work-title :is(h3, h4) { font-size: var(--wm-font-item); line-height: 1.5; }
+
+/* Home, test choices and invitation forms. */
+.match-module.match-cyan :is(.match-eyebrow, .match-duel-side, .match-duel-check,
+  .match-primary-toggle, .match-rank-badge, .match-check-badge, .match-link-box span,
+  .match-invite-stats span, .match-status-badge, .match-confirm-progress) {
+  font-size: var(--wm-font-caption);
+  line-height: 1.5;
+}
+.match-module.match-cyan :is(.match-mini-guide > p, .match-soft-note,
+  .match-feature-card span, .match-choice-button, .match-exclusive-button,
+  .match-notice, .match-reciprocal-guide p, .match-invite-card > p:not(.match-eyebrow)) {
+  font-size: var(--wm-font-body);
+  line-height: 1.6;
+}
+.match-module.match-cyan :is(.match-mini-guide strong, .match-duel-card h2) {
+  font-size: var(--wm-font-item);
+  line-height: 1.45;
+}
+.match-module.match-cyan .match-genre-card p { font-size: var(--wm-font-caption); }
+.match-module.match-cyan .match-genre-card h2 { font-size: 18px; }
+.match-module.match-cyan :is(.wm-loading p, .wm-loading--compact p,
+  .wm-floating-search, .wm-recommendation-nudge p, .wm-search-entry small,
+  .wm-recommendation-register-button, .wm-recommendation-nudge .wm-recommendation-register-button,
+  .wm-recommendation-empty-copy, .wm-action-toast) {
+  font-size: var(--wm-font-body);
+  line-height: 1.5;
+}
+.match-module.match-cyan .wm-recommendation-nudge { max-width:460px; }
+.match-module.match-cyan .wm-recommendation-empty-title { font-size: var(--wm-font-item); }
+/* Main result: section headings and the information directly below them. */
+.match-module.match-cyan .wm-taste-summary .wm-taste-summary-label,
+.match-module.match-cyan .wm-story-card .wm-story-eyebrow,
+.match-module.match-cyan .wm-story-card .wm-story-subtitle {
+  font-size: var(--wm-font-body);
+  line-height: 1.5;
+}
+.match-module.match-cyan .wm-taste-summary :is(.wm-taste-chips strong, .wm-avoidance li,
+  .wm-taste-empty, .wm-pair-muted),
+.match-module.match-cyan .wm-story-card .wm-story-copy {
+  font-size: var(--wm-font-body);
+  line-height: 1.6;
+}
+.match-module.match-cyan .wm-story-card .wm-story-title {
+  font-size: var(--wm-font-section);
+  line-height: 1.45;
+}
+.match-module.match-cyan .wm-taste-summary-label { white-space:normal; }
+.match-module.match-cyan .wm-result-identity { grid-template-rows:44px auto; }
+.match-module.match-cyan .wm-result-identity-caption { line-height:1.5; }
+.match-module.match-cyan :is(.wm-top-genres strong, .wm-taste-tiles strong) {
+  font-size: 18px;
+}
+.match-module.match-cyan .wm-recommendation-card :is(.wm-pair-work-meta > small,
+  .wm-recommendation-comment-needed, .wm-pair-work-like-count) {
+  font-size: var(--wm-font-body);
+  line-height: 1.5;
+}
+.match-module.match-cyan .wm-pair-work-track blockquote {
+  font-size: var(--wm-font-body);
+  line-height: 1.6;
+}
+.match-module.match-cyan .wm-pair-work-like { font-size:var(--wm-font-caption)!important; }
+.match-module.match-cyan .wm-pair-work-like b { font-size:inherit; }
+.match-module.match-cyan .wm-comment-edited { font-size:var(--wm-font-micro); }
+/* Search and the collection use identical readable metadata in both dropdowns. */
+.match-module.match-cyan :is(.wm-catalog-heading h2, .wm-search-dropdown-heading h3) {
+  font-size:var(--wm-font-item);
+  line-height:1.5;
+}
+.match-module.match-cyan :is(.wm-catalog-copy h2, .wm-catalog-copy h3,
+  .wm-search-dropdown .wm-work-copy h3, .wm-library-result-copy strong) {
+  font-size:var(--wm-font-item);
+  line-height:1.4;
+}
+.match-module.match-cyan :is(.wm-work-search-hero > p:last-child,
+  .wm-catalog-description, .wm-catalog-copy p, .wm-catalog-message, .wm-catalog-error,
+  .wm-search-dropdown .wm-work-copy .wm-note, .wm-library-result-description,
+  .wm-library-empty p, .wm-editor-loading, .wm-editor-discard) {
+  font-size:var(--wm-font-body);
+  line-height:1.6;
+}
+.match-module.match-cyan :is(.wm-catalog-genre, .wm-catalog-platform,
+  .wm-catalog-heading > span, .wm-search-dropdown-heading small,
+  .wm-search-dropdown .wm-genre-tag, .wm-library-result-genre) {
+  font-size:var(--wm-font-caption);
+  line-height:1.5;
+}
+.match-module.match-cyan :is(.wm-search-form > button, .wm-search-results li > button,
+  .wm-catalog-more, .wm-work-search .wm-search-input input,
+  .wm-library-manager .wm-search-input input::placeholder) {
+  font-size:var(--wm-font-body);
+}
+.match-module.match-cyan .wm-library-manager .wm-library-identity p {
+  font-size:var(--wm-font-body);
+  line-height:1.6;
+}
+.match-module.match-cyan .wm-library-manager .wm-library-footnote {
+  font-size:var(--wm-font-caption);
+}
+.match-module.match-cyan .wm-library-grid button > .wm-library-work-title {
+  font-size:var(--wm-font-body);
+  line-height:1.5;
+}
+.match-module.match-cyan .wm-library-grid button > .wm-library-comment-needed {
+  font-size:var(--wm-font-caption);
+  line-height:1.5;
+  overflow-wrap:anywhere;
+}
+.match-module.match-cyan .wm-library-title-row { flex-wrap:wrap; }
+.match-module.match-cyan .wm-library-title-row .wm-count { font-size:var(--wm-font-body); }
+/* Portalled editors inherit the root tokens too. */
+.wm-dialog :is(.wm-recommendation-editor h2, .wm-fit-guide h2, .wm-axis-evidence h2) {
+  font-size:var(--wm-font-section);
+  line-height:1.4;
+}
+.wm-dialog .wm-editor-work-title strong { font-size:var(--wm-font-item); }
+.wm-dialog :is(.wm-editor-work a,
+  .wm-editor-error, .wm-editor-remove-note, .wm-editor-discard,
+  .wm-fit-guide p, .wm-fit-guide li, .wm-fit-guide li strong,
+  .wm-axis-evidence-score > span, .wm-axis-evidence-note) {
+  font-size:var(--wm-font-body);
+  line-height:1.6;
+}
+.wm-dialog :is(.wm-editor-count, .wm-recommendation-editor label small,
+  .wm-axis-evidence-eyebrow) { font-size:var(--wm-font-caption); }
+.wm-dialog .wm-fit-guide li strong { flex-basis:88px; }
+/* Work detail: labels and evidence should be as readable as today's keywords. */
+.match-module.match-cyan .wm-work-sheet-header h2 { font-size:var(--wm-font-section); }
+.match-module.match-cyan :is(.wm-work-reading h3, .wm-work-flow-title) {
+  font-size:var(--wm-font-section);
+  line-height:1.4;
+}
+.match-module.match-cyan :is(.wm-work-credits, .wm-work-fit-error,
+  .wm-work-fit-prompt, .wm-work-test-invitation p, .wm-work-fit-note,
+  .wm-work-open strong, .wm-work-reason strong, .wm-work-reason p,
+  .wm-work-axis-heading, .wm-work-axis-fits strong, .wm-work-tags > span,
+  .wm-work-facts > div, .wm-work-style strong, .wm-work-points strong) {
+  font-size:var(--wm-font-body);
+  line-height:1.5;
+}
+.match-module.match-cyan :is(.wm-work-eyebrow, .wm-work-fit-pending,
+  .wm-work-title-meta .wm-work-eyebrow, .wm-work-fit .wm-fit-label-row > span,
+  .wm-work-reason small, .wm-work-style small, .wm-work-badge) {
+  font-size:var(--wm-font-caption);
+  line-height:1.5;
+}
+.match-module.match-cyan .wm-work-axis-hint { width:16px; height:16px; font-size:11px; }
+.match-module.match-cyan .wm-work-axis-heading,
+.match-module.match-cyan .wm-work-axis-fits strong { font-weight:600; }
+.wm-dialog :is(.wm-fit-calculation-label strong, .wm-fit-calculation-expanded h3,
+  .wm-fit-calculation-expanded li, .wm-fit-calculation-expanded p) {
+  font-size:var(--wm-font-body);
+  line-height:1.5;
+}
+.wm-dialog :is(.wm-fit-calculation-label small, .wm-fit-calculation-details > summary,
+  .wm-fit-calculation-expanded .wm-fit-calculation-note) {
+  font-size:var(--wm-font-caption);
+  line-height:1.5;
+}
+/* Pair results, map and sharing use the same roles, rather than tiny local copy. */
+.match-module.match-cyan :is(.wm-pair-result-heading h2, .wm-pair-profile-name,
+  .wm-pair-comic .wm-pair-profile-name, .wm-pair-page .wm-pair-muted,
+  .wm-pair-profiles header strong, .wm-pair-profiles li, .wm-pair-about) {
+  font-size:var(--wm-font-body);
+  line-height:1.5;
+}
+.match-module.match-cyan .wm-pair-work-group header :is(h2, h3) {
+  font-size:var(--wm-font-section);
+  line-height:1.4;
+}
+.match-module.match-cyan :is(.wm-pair-result-band, .wm-pair-profiles li > small,
+  .wm-pair-profiles li > b, .wm-pair-work-group header :is(h2, h3) small,
+  .wm-pair-work-fit, .wm-ranking-person-copy > strong small,
+  .wm-ranking-popover > span, .wm-share-toast) { font-size:var(--wm-font-caption); }
+.match-module.match-cyan .wm-pair-page .wm-action-bar .match-button {
+  font-size:var(--wm-font-nav);
+}
+.match-module.match-cyan .wm-action-bar .match-button {
+  gap:5px;
+  padding-inline:6px;
+  white-space:normal;
+  line-height:1.35;
+}
+.match-module.match-cyan .wm-action-label { white-space:normal; overflow:visible; text-overflow:clip; }
+.match-module.match-cyan :is(.wm-ranking-empty h2, .wm-viewer-position h2) {
+  font-size:var(--wm-font-section);
+}
+.match-module.match-cyan .wm-relationship-filters button { min-height:64px; }
+.match-module.match-cyan .wm-share-page h1 { font-size:var(--wm-font-page); }
+/* Long collections and nicknames wrap within the mobile canvas. */
+.match-module.match-cyan :is(.wm-panel-heading h2, .wm-search-dropdown-heading h3,
+  .wm-pair-work-group header :is(h2, h3)) { min-width:0; overflow-wrap:anywhere; }
+.wm-dialog .wm-recommendation-editor label { font-size:18px; }
+.match-module.match-cyan .wm-action-bar { align-items:stretch; }
+
+.match-module.match-cyan :is(.match-profile-note, .match-identity-note) {
+  font-size:var(--wm-font-caption);
+  line-height:1.6;
+}
+.match-module.match-cyan .wm-taste-summary .wm-taste-summary-label {
+  font-size:18px;
+  white-space:normal;
+}

@@ -13,7 +13,7 @@ const postgres=require('postgres');
   const errors=[];page.on('pageerror',e=>errors.push(e.message));
   let owner=true,mode='hold',release,calls=0;
   const picks={publicProfileId:'daily-fixture',mode:'personalized',selectionVersion:'fixture-personalized',items:[{canonicalWebtoonId:'daily-work',title:'임시 선정 작품',mainGenreLabel:'판타지',platform:'플랫폼',coverUrl:null},{canonicalWebtoonId:'daily-work-2',title:'작품명 '.repeat(25),mainGenreLabel:'로맨스·로판',platform:'플랫폼',coverUrl:null},{canonicalWebtoonId:'daily-work-3',title:'세 번째 작품',mainGenreLabel:'드라마·일상',platform:'플랫폼',coverUrl:null}]};
-  picks.items.forEach((item,i)=>{item.coverUrl='/match/covers/'+['wt_murim_017','wt_fantasy_081','wt_romance_ropan_016'][i]+'.webp';item.officialUrl=['https://comic.naver.com/webtoon/list?titleId=123','https://page.kakao.com/content/456','javascript:alert(1)'][i];item.matchReason={version:1,summary:'내 취향과 겹치는 성장·동료 요소가 있어요.',labels:['성장','동료']};});
+  picks.items.forEach((item,i)=>{item.coverUrl='/match/covers/'+['wt_murim_017','wt_fantasy_081','wt_romance_ropan_016'][i]+'.webp';item.officialUrl=['https://comic.naver.com/webtoon/list?titleId=123','https://page.kakao.com/content/456','javascript:alert(1)'][i];item.keywords=['성장','동료'];item.matchReason={version:3,summary:'내 취향과 겹치는 성장·동료 요소가 있어요.',labels:['성장','동료'],referenceWork:{canonicalWebtoonId:'my-work',title:'내가 등록한 작품',labels:[],similarityScore:85}};});
   await context.route('**/api/v1/**',async route=>{
    const req=route.request(),p=new URL(req.url()).pathname;
    assert.ok(['GET','HEAD'].includes(req.method())||p.includes('match-events'),'no user-data mutations');
@@ -42,13 +42,13 @@ const postgres=require('postgres');
   assert.ok(await sheet.evaluate(el=>{const r=document.querySelector('.wm-floating-search').getBoundingClientRect();return document.elementFromPoint(r.left+r.width/2,r.top+r.height/2)?.closest('dialog')===el;}),'global search remains under the native modal layer');
   mode='ok';release();await sheet.locator('.wm-daily-list > li').nth(2).waitFor();
   assert.equal(await sheet.locator('.wm-daily-match-reason').count(),3);
-  assert.equal(await sheet.locator('.wm-daily-work-copy .wm-daily-detail').count(),3);
-  assert.equal(await sheet.locator('.wm-daily-watch').count(),2,'unsafe/missing platform URLs never become watch actions');
-  assert.equal(await sheet.locator('.wm-daily-watch').first().getAttribute('href'),picks.items[0].officialUrl);
-  assert.ok(await sheet.locator('.wm-daily-watch').evaluateAll(links=>links.every(el=>el.target==='_blank'&&el.rel.includes('noopener')&&el.rel.includes('noreferrer'))),'platform links open safely in new tabs');
+  assert.equal(await sheet.locator('.wm-daily-work-actions .wm-daily-detail').count(),0);
+  assert.equal(await sheet.locator('.wm-daily-watch').count(),0,'watch action is removed for all works');
   assert.equal(await sheet.locator('.wm-daily-sheet-intro').count(),0);
-  assert.ok(await sheet.locator('.wm-daily-work-copy').first().evaluate(el=>{const platform=el.querySelector('small').getBoundingClientRect(),title=el.querySelector('h3').getBoundingClientRect(),genre=el.querySelector('span').getBoundingClientRect();return platform.bottom<=title.top&&title.bottom<=genre.top&&parseFloat(getComputedStyle(el.querySelector('h3')).fontSize)>=19;}));
+  assert.ok(await sheet.locator('.wm-daily-work').first().evaluate(el=>{const cover=el.querySelector('.wm-daily-artwork').getBoundingClientRect(),copy=el.querySelector('.wm-daily-work-copy').getBoundingClientRect(),title=el.querySelector('h3').getBoundingClientRect(),similarity=el.querySelector('.wm-daily-similarity').getBoundingClientRect(),genre=el.querySelector('.wm-daily-genre').getBoundingClientRect(),platform=el.querySelector('.wm-work-platform').getBoundingClientRect();return Math.abs(cover.height-copy.height)<1&&similarity.bottom<=title.top&&genre.left>cover.left&&genre.top>cover.top&&platform.top===cover.top&&platform.right===cover.right&&parseFloat(getComputedStyle(el.querySelector('h3')).fontSize)>=19;}));
+
   await page.addStyleTag({content:'nextjs-portal{display:none!important}'});await page.screenshot({path:path.join(out,'daily-sheet-fixture.png')});
+  assert.match(await sheet.locator('.wm-daily-artwork .wm-work-platform img').first().getAttribute('src'),/naverWebtoon/);assert.match(await sheet.locator('.wm-daily-artwork .wm-work-platform img').nth(1).getAttribute('src'),/kakaoPage/);
   const loadedCalls=calls;
   assert.ok(await sheet.getByText(/매일 자정, 한국시간/).isVisible());assert.equal(await sheet.locator('[role="meter"]').count(),0);
   for(const [width,height] of [[320,740],[390,844],[540,844],[900,800],[390,520]]){
@@ -56,7 +56,8 @@ const postgres=require('postgres');
    await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
    const bounds=await sheet.evaluate(el=>{const r=el.getBoundingClientRect();return {width:r.width,left:r.left,right:r.right,top:r.top,bottom:r.bottom,viewport:innerHeight,horizontalFit:el.scrollWidth<=el.clientWidth+1};});
    assert.ok(bounds.width<=540&&bounds.left>=0&&bounds.right<=width+1&&bounds.top>=0&&bounds.bottom<=height+1&&bounds.horizontalFit,JSON.stringify(bounds));
-   assert.ok(await sheet.locator('.wm-daily-work').evaluateAll(rows=>rows.every(el=>{const copy=el.querySelector('.wm-daily-work-copy'),watch=el.querySelector('.wm-daily-watch'),detail=copy.querySelector('.wm-daily-detail').getBoundingClientRect(),genre=copy.querySelector('span').getBoundingClientRect();return (!watch||copy.getBoundingClientRect().right<=watch.getBoundingClientRect().left)&&genre.bottom<=detail.top&&detail.height>=44&&(!watch||watch.getBoundingClientRect().height>=44);})),'detail link sits below metadata; book action stays separate from titles');
+   assert.ok(await sheet.locator('.wm-daily-list > li').evaluateAll(rows=>rows.every(el=>{const title=el.querySelector('h3').getBoundingClientRect(),titleLink=el.querySelector('.wm-daily-title-link').getBoundingClientRect(),similarity=el.querySelector('.wm-daily-similarity').getBoundingClientRect();return similarity.bottom<=title.top&&titleLink.height>=44;})), 'title links remain readable after removing watch actions');
+
    await sheet.getByRole('button',{name:'내 결과로 돌아가기'}).click();await sheet.waitFor({state:'hidden'});
    await preview.evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));
    const coverVisibility=await page.locator('.wm-daily-preview-covers').evaluate(el=>{const cards=[...el.children],rects=cards.map(c=>c.getBoundingClientRect());return {middle:getComputedStyle(cards[1]).zIndex,centers:rects.map((r,i)=>({x:r.x,y:r.y,visible:document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)?.closest('.wm-daily-preview-covers > span')===cards[i],hit:document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)?.className}))};});
@@ -64,8 +65,8 @@ const postgres=require('postgres');
    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'preview does not overflow');
    assert.ok(await preview.evaluate(el=>document.activeElement===el),'focus returns to preview');
    await preview.click();await sheet.waitFor();assert.ok(await sheet.locator('.wm-daily-close').evaluate(el=>document.activeElement===el));
-   await page.keyboard.press('Shift+Tab');assert.ok(await sheet.getByRole('button',{name:'취향작 팝업 크기 조절'}).evaluate(el=>document.activeElement===el));
-   await page.keyboard.press('Shift+Tab');assert.ok(await sheet.getByRole('button',{name:'내 결과로 돌아가기'}).evaluate(el=>document.activeElement===el),'native modal traps keyboard focus');
+   await page.keyboard.press('Shift+Tab');assert.ok(await sheet.getByRole('button',{name:'내 결과로 돌아가기'}).evaluate(el=>document.activeElement===el),'native modal traps keyboard focus without a decorative handle in the tab order');
+   await page.keyboard.press('Tab');assert.ok(await sheet.locator('.wm-daily-close').evaluate(el=>document.activeElement===el));
   }
   await page.setViewportSize({width:390,height:844});await page.keyboard.press('Escape');await sheet.waitFor({state:'hidden'});
   const after=await preview.boundingBox();assert.equal(after.width,before.width);assert.ok(after.height<before.height,'completed preview removes excess loading space');
@@ -75,7 +76,7 @@ const postgres=require('postgres');
   await page.evaluate(()=>{window.dispatchEvent(new Event('focus'));document.dispatchEvent(new Event('visibilitychange'));});
   await page.waitForTimeout(700);assert.equal(calls,loadedCalls+1,'focus/visibility are coalesced into one cache recheck');
   await preview.click();await sheet.waitFor();const pageY=await page.evaluate(()=>scrollY);
-  await sheet.getByRole('link',{name:'임시 선정 작품 더 알아보기',exact:true}).click();await page.waitForURL('**/match/work/daily-work?*');
+  await sheet.getByRole('link',{name:'임시 선정 작품 제목으로 더 알아보기',exact:true}).click();await page.waitForURL('**/match/work/daily-work?*');
   await page.getByRole('heading',{name:'임시 선정 작품',level:1,exact:true}).waitFor();assert.equal(await page.evaluate(()=>document.body.style.overflow),'');
   await page.goBack();await sheet.waitFor();await sheet.locator('.wm-daily-list > li').nth(2).waitFor();await page.waitForFunction(y=>Math.abs(scrollY-y)<2,pageY);
   await sheet.getByRole('button',{name:'내 결과로 돌아가기'}).click();await sheet.waitFor({state:'hidden'});

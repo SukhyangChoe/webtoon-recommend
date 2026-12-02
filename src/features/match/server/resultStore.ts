@@ -1,6 +1,6 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import questionSeed from "../data/questionSeed.v0.4.json";
-import { applyRecommendationTaste } from "../engine/recommendationTasteEngine.mjs";
+import { applyCollectionTaste } from "../engine/recommendationTasteEngine.mjs";
 import { buildTasteSnapshot, toPublicTasteResult } from "../engine/resultEngine.mjs";
 import type { MatchAnswers } from "../storage/draftTypes";
 import { getMatchDatabase } from "./database";
@@ -15,7 +15,24 @@ export type StoredSnapshot = ReturnType<typeof buildTasteSnapshot> & {
   recommendationInfluence?: RecommendationInfluence;
 };
 
-type RecommendationVectorRow = { raw_data: { recommendation?: Record<string, unknown> } | null };
+type RecommendationVectorRow = { profile_id: string; canonical_webtoon_id: string; rating: number | string | null; recommended: boolean; raw_data: { recommendation?: Record<string, unknown> } | null };
+const COLLECTION_EVIDENCE_SQL = `
+  select p.profile_id::text, e.canonical_webtoon_id, l.rating,
+    r.canonical_webtoon_id is not null as recommended,
+    jsonb_build_object('recommendation',w.raw_data->'recommendation') as raw_data
+  from public.match_profiles p
+  join lateral (
+    select canonical_webtoon_id from public.match_library_entries where profile_id=p.profile_id
+    union select canonical_webtoon_id from public.match_profile_recommendations where profile_id=p.profile_id
+  ) e on true
+  join public.webtoons w using(canonical_webtoon_id)
+  left join public.match_library_entries l on l.profile_id=p.profile_id and l.canonical_webtoon_id=e.canonical_webtoon_id
+  left join public.match_profile_recommendations r on r.profile_id=p.profile_id and r.canonical_webtoon_id=e.canonical_webtoon_id
+  where p.profile_id=any($1::uuid[]) and (r.canonical_webtoon_id is not null or l.rating>=3) and w.catalog_status='active' and public.webtoon_is_public_safe(w.raw_data)
+  order by p.profile_id,e.canonical_webtoon_id`;
+const tasteWork = (row: RecommendationVectorRow) => ({ canonicalWebtoonId: row.canonical_webtoon_id,
+  rating: row.rating == null ? null : Number(row.rating), recommended: row.recommended,
+  recommendation: row.raw_data?.recommendation });
 
 type SnapshotRow = {
   snapshot_id: string;
@@ -64,23 +81,11 @@ function storedSnapshot(row: SnapshotRow): StoredSnapshot {
 
 async function withCurrentRecommendationTaste(snapshot: StoredSnapshot, read?: WorkReadContext, includeExplanation = false) {
   const database = getMatchDatabase();
-  const rows = read ? await read.query<RecommendationVectorRow[]>('recommendations', `
-    select jsonb_build_object('recommendation',webtoons.raw_data->'recommendation') as raw_data from public.match_profile_recommendations recommendations
-    join public.webtoons webtoons on webtoons.canonical_webtoon_id = recommendations.canonical_webtoon_id
-    where recommendations.profile_id = $1::uuid and webtoons.catalog_status = 'active' and public.webtoon_is_public_safe(webtoons.raw_data)
-    order by recommendations.sort_order asc`, [snapshot.profileId]) : await database<RecommendationVectorRow[]>`
-    select jsonb_build_object('recommendation',webtoons.raw_data->'recommendation') as raw_data
-    from public.match_profile_recommendations recommendations
-    join public.webtoons webtoons
-      on webtoons.canonical_webtoon_id = recommendations.canonical_webtoon_id
-    where recommendations.profile_id = ${snapshot.profileId}::uuid
-      and webtoons.catalog_status = 'active'
-      and public.webtoon_is_public_safe(webtoons.raw_data)
-    order by recommendations.sort_order asc
-  `;
+  const rows = read ? await read.query<RecommendationVectorRow[]>('recommendations', COLLECTION_EVIDENCE_SQL, [`{${snapshot.profileId}}`])
+    : await database.unsafe<RecommendationVectorRow[]>(COLLECTION_EVIDENCE_SQL, [`{${snapshot.profileId}}`]);
   const blend = () => {
-    const recommendations = rows.map((row) => row.raw_data?.recommendation).filter(Boolean);
-    const blended = applyRecommendationTaste(snapshot, recommendations, questionSeed) as StoredSnapshot;
+    const recommendations = rows.filter(row => row.recommended).map((row) => row.raw_data?.recommendation).filter(Boolean);
+    const blended = applyCollectionTaste(snapshot, rows.map(tasteWork), questionSeed) as StoredSnapshot;
     // Reuse this read. No new queries, persistence or changes to the scoring engine.
     return includeExplanation ? { ...blended, readerExplanation: toPublicTasteResult(blended, { recommendations, seed: questionSeed }).readerExplanation } : blended;
   };
@@ -214,22 +219,9 @@ export async function getTasteSnapshotsByIds(snapshotIds: string[], { latestForP
   `, [database.array(ids)]) : rows;
   const profileIds = [...new Set(rows.map((row) => row.profile_id))];
   if (!profileIds.length) return {};
-  const recommendations = await database.unsafe<Array<RecommendationVectorRow & { profile_id: string }>>(`
-    select recommendations.profile_id::text, jsonb_build_object('recommendation',webtoons.raw_data->'recommendation') as raw_data
-    from public.match_profile_recommendations recommendations
-    join public.webtoons webtoons on webtoons.canonical_webtoon_id = recommendations.canonical_webtoon_id
-    where recommendations.profile_id = any($1::uuid[]) and webtoons.catalog_status = 'active' and public.webtoon_is_public_safe(webtoons.raw_data)
-    order by recommendations.profile_id, recommendations.sort_order
-  `, [database.array(profileIds)]);
-  const vectors: Record<string, Record<string, unknown>[]> = {};
-  for (const row of recommendations) {
-    if (!row.raw_data?.recommendation) continue;
-    const items = vectors[row.profile_id] ?? [];
-    items.push(row.raw_data.recommendation);
-    vectors[row.profile_id] = items;
-  }
-  const processed = currentRows.map((row) => applyRecommendationTaste(
-    storedSnapshot(row), vectors[row.profile_id] ?? [], questionSeed,
+  const evidence = await database.unsafe<RecommendationVectorRow[]>(COLLECTION_EVIDENCE_SQL, [`{${profileIds.join(',')}}`]);
+  const processed = currentRows.map((row) => applyCollectionTaste(
+    storedSnapshot(row), evidence.filter(work => work.profile_id === row.profile_id).map(tasteWork), questionSeed,
   ) as StoredSnapshot);
   if (!latestForProfile) return Object.fromEntries(processed.map(snapshot => [snapshot.snapshotId, snapshot]));
   const byProfileVersion: Record<string, StoredSnapshot> = Object.fromEntries(processed.map(snapshot => [`${snapshot.profileId}:${snapshot.questionSetVersion}`, snapshot]));

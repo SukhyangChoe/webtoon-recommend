@@ -9,7 +9,7 @@ import type { MatchAnswers } from '../storage/draftTypes';
 import { matchedAvoidanceWarnings } from '../engine/avoidanceEngine.mjs';
 import { dailySelectionRepository } from './dailySelectionRepository';
 import { persistedSelectionKey, resolvePersistedSelection } from './dailyRecommendation/persistentSelection.mjs';
-import { dailyMatchReason } from './dailyRecommendation/matchReason.mjs';
+import { dailyMatchReason, dailyWorkKeywords } from './dailyRecommendation/matchReason.mjs';
 import { tagLabelMap } from '@/data/tags/tagLabels';
 import { CONTENT_AXIS_LABELS } from '@/data/contentAxis/contentAxisLabels';
 import { DAILY_PROGRESS_MESSAGES } from '../config/dailyPicksPresentation.mjs';
@@ -19,8 +19,9 @@ type ProgressStage = keyof typeof DAILY_PROGRESS_MESSAGES;
 type EvidenceRow = { snapshot_id: string; profile_id: string; completed_at: string; question_set_version: string; answers: MatchAnswers;
   catalog_revision: string;
   snapshot_data: Record<string, unknown>;
+  collection: Array<{ canonicalWebtoonId: string; title: string; platform: string; rating: number | null; recommended: boolean; recommendation?: Record<string,unknown>; affectsTaste: boolean }>;
   recommendations: Array<{ canonicalWebtoonId: string; title: string; platform: string; createdAt: string; recommendation?: Record<string, unknown>; affectsTaste: boolean }> };
-type PublicReason = { version: number; summary: string; labels: string[]; referenceWork?: {canonicalWebtoonId:string;title:string;labels:string[]} };
+type PublicReason = { version: number; summary: string; labels: string[]; referenceWork?: {canonicalWebtoonId:string;title:string;labels:string[];similarityScore?:number} };
 type Selection = { items: Array<{ canonicalWebtoonId: string; title: string; platform: string; matchReason?: PublicReason }> };
 type PublicRow = { canonical_webtoon_id: string; title: string; main_genre: string; platform: string; official_url: string | null; cover_url: string | null; avoidance_tag_scores?: Record<string, number>; recommendation?: Record<string,unknown> | null };
 
@@ -37,6 +38,16 @@ async function loadEvidence(database: ReturnType<typeof getMatchDatabase>, publi
         from public.match_profile_recommendations r
         join public.webtoons w using(canonical_webtoon_id)
         where r.profile_id=s.profile_id), '[]'::jsonb) as recommendations
+      , coalesce((select jsonb_agg(jsonb_build_object(
+        'canonicalWebtoonId', e.canonical_webtoon_id, 'title', w.title, 'platform', w.platform,
+        'rating', l.rating, 'recommended', r.canonical_webtoon_id is not null,
+        'recommendation', case when r.canonical_webtoon_id is not null or l.rating>=3 then w.raw_data->'recommendation' else null end,
+        'affectsTaste', w.catalog_status='active' and public.webtoon_is_public_safe(w.raw_data)) order by e.canonical_webtoon_id)
+        from (select canonical_webtoon_id from public.match_library_entries where profile_id=s.profile_id
+          union select canonical_webtoon_id from public.match_profile_recommendations where profile_id=s.profile_id) e
+        join public.webtoons w using(canonical_webtoon_id)
+        left join public.match_library_entries l on l.profile_id=s.profile_id and l.canonical_webtoon_id=e.canonical_webtoon_id
+        left join public.match_profile_recommendations r on r.profile_id=s.profile_id and r.canonical_webtoon_id=e.canonical_webtoon_id), '[]'::jsonb) as collection
     from public.match_taste_snapshots s
     where s.profile_id=(select profile_id from public.match_taste_snapshots where public_profile_id=${publicProfileId})
     order by s.completed_at desc, s.snapshot_id desc limit 1
@@ -48,7 +59,7 @@ async function loadEvidence(database: ReturnType<typeof getMatchDatabase>, publi
 
 function originalInput(row: EvidenceRow) {
   return { snapshotId: row.snapshot_id, profileId: row.profile_id, completedAt: row.completed_at,
-    questionSetVersion: row.question_set_version, answers: row.answers, snapshotData: row.snapshot_data, recommendations: row.recommendations };
+    collection: row.collection, questionSetVersion: row.question_set_version, answers: row.answers, snapshotData: row.snapshot_data, recommendations: row.recommendations };
 }
 
 /** Persist selected identities and bounded public explanations, never raw evidence/scores. */
@@ -128,7 +139,7 @@ export async function getRuntimeDailyTastePicks(publicProfileId: string, { onPro
   let upgraded = false;
   for (const item of selected.items) {
     const live = byId.get(item.canonicalWebtoonId);
-    if (live?.recommendation && live.title===item.title && live.platform===item.platform && (!item.matchReason || item.matchReason.version < 2)) {
+    if (live?.recommendation && live.title===item.title && live.platform===item.platform && (!item.matchReason || item.matchReason.version < 3)) {
       item.matchReason = dailyMatchReason(input,{canonicalWebtoonId:live.canonical_webtoon_id,mainGenre:live.main_genre,recommendation:live.recommendation},questionSeed,{tagLabels:tagLabelMap,contentLabels:CONTENT_AXIS_LABELS});
       upgraded = true;
     }
@@ -143,6 +154,7 @@ export async function getRuntimeDailyTastePicks(publicProfileId: string, { onPro
       return [{ canonicalWebtoonId: live.canonical_webtoon_id, title: live.title, platform: live.platform,
         mainGenreLabel: recommendationGenreLabel(live.main_genre), coverUrl: safeWorkCoverUrl(live.cover_url),
         officialUrl: safeOfficialWorkUrl(live.official_url),
+        keywords: dailyWorkKeywords(live.recommendation, { tagLabels: tagLabelMap, contentLabels: CONTENT_AXIS_LABELS }),
         ...(item.matchReason ? { matchReason: item.matchReason } : {}),
         ...(warnings.length ? { avoidanceWarnings: warnings } : {}) }];
     }) };

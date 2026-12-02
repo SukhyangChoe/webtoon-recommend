@@ -6,7 +6,7 @@ const RAIL_PREFIX = 'webtoon-match:rail-pixels:v2:';
 const MAX_AGE = 30 * 60 * 1000;
 
 export function isRecommendationManagerPath(pathname) {
-  return /^\/match\/result\/[^/]+\/recommendations\/?$/.test(pathname);
+  return /^\/match\/result\/[^/]+\/(recommendations|library)\/?$/.test(pathname);
 }
 
 let currentPath;

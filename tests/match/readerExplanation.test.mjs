@@ -145,7 +145,7 @@ test('public results include fresh explanation; scoring, stars and source snapsh
   const before = structuredClone(blended);
   const result = toPublicTasteResult(blended, { recommendations, seed });
   assert.equal(result.readerExplanation.genreKey, result.topGenres[0].genreKey, 'genre reflects the already-blended displayed result');
-  assert.equal(result.readerExplanation.sceneKey, 'romance.growth', 'direct growth/effort choices are retained across the genre change');
+  assert.equal(result.readerExplanation.sceneKey, 'murim.growth', 'one work no longer overrides the initial genre; direct growth choices are retained');
   assert.equal(Object.values(result.genreStars).reduce((a, b) => a + b, 0), 18);
   assert.deepEqual(blended, before);
   for (const key of ['answers', 'positiveTasteScores', 'tasteVector', 'anonymousId', 'rawGenreAffinity']) assert.equal(key in result, false);

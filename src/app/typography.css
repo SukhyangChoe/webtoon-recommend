@@ -1,0 +1,49 @@
+/* Reading scale shared with today's picks: readable copy, distinct titles,
+   and smaller captions only for supporting metadata. */
+:root {
+  --wm-font-body: 16px;
+  --wm-font-secondary: 16px;
+  --wm-font-caption: 14px;
+  --wm-font-micro: 12px;
+  --wm-font-section: 23px;
+  --wm-font-item: 20px;
+  --wm-font-page: 28px;
+  --wm-font-nav: clamp(14px, 3.8vw, 16px);
+}
+/* The older discovery and test routes use the same scale as /match. */
+.app-shell :where(.home-page, .tests-hub-page, .genre-test-page,
+  .genre-question-page, .genre-result-page, .detail-test-page) :is(p, label, input, textarea) {
+  font-size:var(--wm-font-body);
+  line-height:1.6;
+}
+
+.app-shell :is(.home-hero__description, .home-route-card__description,
+  .find-description, .find-guide, .recommendation-card__summary,
+  .recommendation-card__reason, .detail-result-summary, .detail-result-story-card p,
+  .detail-test-intro-card__description, .detail-test-intro-card__guide,
+  .test-hub-hero__description, .test-hub-card__description, .state-panel__description) {
+  font-size: var(--wm-font-body);
+  line-height: 1.6;
+}
+.app-shell :is(.home-section__heading, .home-route-card__title,
+  .recommendation-card__title, .state-panel__title, .test-hub-card__title,
+  .detail-choice-card__title-row h2, .detail-result-story-card h2) {
+  font-size: var(--wm-font-section);
+  line-height: 1.4;
+}
+.app-shell :is(.home-hero__eyebrow, .home-note, .home-route-card__label,
+  .app-tag, .recommendation-card__meta, .recommendation-card__tag,
+  .detail-test-eyebrow, .detail-test-intro-card__meta, .detail-result-cta-note,
+  .detail-result-share-status, .test-hub-hero__eyebrow, .test-hub-hero__meta,
+  .state-panel__eyebrow, .test-hub-badge) {
+  font-size: var(--wm-font-caption);
+  line-height: 1.5;
+}
+.app-shell :is(.app-button, .test-hub-primary-link, .test-hub-restart-link,
+  .recommendation-card__view-button, .recommendation-card__secondary-save) {
+  font-size: var(--wm-font-body);
+  line-height: 1.5;
+}
+@media (max-width: 360px) {
+  :root { --wm-font-section: 21px; --wm-font-item: 18px; --wm-font-page: 26px; }
+}

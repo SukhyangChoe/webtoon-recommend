@@ -2,7 +2,8 @@ import { MATCH_SCORING_CONFIG } from "../config/scoring.mjs";
 import { allocateGenreStars } from "./resultEngine.mjs";
 import { MATCH_TASTE_VECTOR_VERSION, blendTasteVectors, buildProfileTasteVector } from "./tasteVectorEngine.mjs";
 
-const RECOMMENDATION_WEIGHT = 0.8;
+import { collectionWorkWeight, collectionTasteWeight } from '../config/collectionTastePolicy.mjs';
+import { recommendationToTasteVector } from './tasteVectorEngine.mjs';
 
 const round = (value, digits = 6) => Number(value.toFixed(digits));
 const sum = (values) => values.reduce((total, value) => total + value, 0);
@@ -37,9 +38,9 @@ function flattenNumericScores(value, target = {}) {
   return target;
 }
 
-function recommendationFeatureDistribution(recommendations, featureKeys) {
+function recommendationFeatureDistribution(recommendations, featureKeys, weights) {
   const mapped = Object.fromEntries(featureKeys.map((key) => [key, 0]));
-  for (const recommendation of recommendations) {
+  for (const [index, recommendation] of recommendations.entries()) {
     const signals = {
       ...flattenNumericScores(recommendation?.typeScores),
       ...flattenNumericScores(recommendation?.tagScores),
@@ -49,35 +50,54 @@ function recommendationFeatureDistribution(recommendations, featureKeys) {
       const value = Math.max(0, ...Object.entries(signals).map(([key, score]) => (
         candidates.some((candidate) => key === candidate || key.endsWith(`_${candidate}`)) ? score : 0
       )));
-      mapped[featureKey] += value;
+      mapped[featureKey] += value * weights[index];
     }
   }
   return normalize(mapped, featureKeys);
 }
 
-function blendPositiveTasteScores(snapshot, recommendations, recommendationWeight, positiveFeatureKeys) {
+function blendPositiveTasteScores(snapshot, recommendations, recommendationWeight, positiveFeatureKeys, weights) {
   const groups = ["setting", "appeal", "character_relationship"];
   return Object.fromEntries(groups.map((group) => {
     const featureKeys = positiveFeatureKeys.filter((key) => featureGroup(key) === group);
     const baseScores = snapshot.positiveTasteScores?.[group] ?? {};
     const baseDistribution = normalize(baseScores, featureKeys);
-    const recommendationDistribution = recommendationFeatureDistribution(recommendations, featureKeys);
-    const testWeight = 1 - recommendationWeight;
+    const recommendationDistribution = recommendationFeatureDistribution(recommendations, featureKeys, weights);
+    const groupWeight = Object.values(recommendationDistribution).some(value => value > 0) ? recommendationWeight : 0;
+    const testWeight = 1 - groupWeight;
     return [group, Object.fromEntries(featureKeys
-      .map((key) => [key, round((baseDistribution[key] ?? 0) * testWeight + (recommendationDistribution[key] ?? 0) * recommendationWeight)])
+      .map((key) => [key, round((baseDistribution[key] ?? 0) * testWeight + (recommendationDistribution[key] ?? 0) * groupWeight)])
       .filter(([, value]) => value > 0))];
   }));
 }
 
 export function recommendationTasteWeight(workCount) {
-  return Math.floor(Number(workCount) || 0) > 0 ? RECOMMENDATION_WEIGHT : 0;
+  return collectionTasteWeight(Number(workCount));
 }
 
+/** Legacy callers explicitly supply recommendation-only vectors. */
 export function applyRecommendationTaste(snapshot, recommendationVectors, seed) {
+  return applyCollectionTaste(snapshot, (recommendationVectors ?? []).map((recommendation, index) => ({ canonicalWebtoonId: `legacy:${index}`, recommendation, recommended: true })), seed);
+}
+
+export function applyCollectionTaste(snapshot, works, seed) {
   const genres = seed.publicGenrePolicy.publicGenres;
   const genreKeys = genres.map((genre) => genre.genreKey);
-  const recommendations = Array.isArray(recommendationVectors) ? recommendationVectors : [];
-  const recommendationWeight = recommendationTasteWeight(recommendations.length);
+  const unique = new Map();
+  for (const work of Array.isArray(works) ? works : []) {
+    if (typeof work?.canonicalWebtoonId !== 'string' || !work.canonicalWebtoonId) continue;
+    const previous = unique.get(work.canonicalWebtoonId);
+    unique.set(work.canonicalWebtoonId, { ...previous, ...work, recommended: Boolean(previous?.recommended || work.recommended) });
+  }
+  const evidence = [...unique.values()].filter(work => {
+    if (!collectionWorkWeight(work) || !work.recommendation) return false;
+    const vector = recommendationToTasteVector(work.recommendation, seed);
+    return ['genreScores','tagScores','contentAxisScores','artStyleScores'].some(key => Object.values(vector[key] ?? {}).some(value => value > 0))
+      || Object.values(vector.typeScores ?? {}).some(map => Object.values(map).some(value => value > 0));
+  });
+  const recommendations = evidence.map(work => work.recommendation);
+  const weights = evidence.map(collectionWorkWeight);
+  const recommendationWeight = collectionTasteWeight(sum(weights));
   // v0.1 stored distribution ratios in several dimensions. Rebuild old snapshots
   // from their original test scores so the persisted vector always means 0..3 points.
   const baseTasteVector = snapshot.tasteVector?.vectorVersion === MATCH_TASTE_VECTOR_VERSION
@@ -91,7 +111,7 @@ export function applyRecommendationTaste(snapshot, recommendationVectors, seed) 
     };
   }
 
-  const tasteVector = blendTasteVectors(baseTasteVector, recommendations, recommendationWeight, seed);
+  const tasteVector = blendTasteVectors(baseTasteVector, recommendations, recommendationWeight, seed, weights);
   const testWeight = 1 - recommendationWeight;
   const rawGenreAffinity = Object.fromEntries(genreKeys.map((key) => [key, tasteVector.genreScores[key] ?? 0]));
   const allocated = allocateGenreStars({
@@ -107,7 +127,7 @@ export function applyRecommendationTaste(snapshot, recommendationVectors, seed) 
     rawGenreAffinity,
     genreStars: allocated.genreStars,
     displayGenres: allocated.displayGenres,
-    positiveTasteScores: blendPositiveTasteScores(snapshot, recommendations, recommendationWeight, positiveFeatureKeys),
+    positiveTasteScores: blendPositiveTasteScores(snapshot, recommendations, recommendationWeight, positiveFeatureKeys, weights),
     recommendationInfluence: {
       workCount: recommendations.length,
       recommendationPercent: Math.round(recommendationWeight * 100),

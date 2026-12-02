@@ -1,5 +1,5 @@
-export const DAILY_SELECTION_VERSION = 'runtime02-r9-v183-daily-v3-current-taste';
-export const DAILY_INPUT_VERSION = 'question-seed-v04-current-genres-v2';
+export const DAILY_SELECTION_VERSION = 'runtime02-r9-v183-daily-v4-collection-taste';
+export const DAILY_INPUT_VERSION = 'question-seed-v04-collection-taste-v3';
 export const DAILY_TIME_ZONE = 'Asia/Seoul';
 export const DAILY_MAX_WORKS = 3;
 export const DAILY_INPUT_MAPPING_APPROVED = true;

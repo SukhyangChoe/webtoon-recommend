@@ -13,3 +13,6 @@
 .wm-action-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wm-action-toast { position: absolute; bottom: calc(100% + 68px); left: 16px; right: 16px; padding: 12px 16px; border-radius: 12px; background: #203945f5; color: #fff; box-shadow: 0 4px 16px #16354420; font-size: 14px; line-height: 1.6; text-align: center; overflow-wrap: anywhere; }
 @media (max-width: 360px) { .wm-action-bar { padding-inline: 12px; gap: 5px; } }
+
+.match-module.match-cyan .wm-action-bar .wm-relationship-action { white-space:normal; line-height:1.35; }
+.wm-relationship-action .wm-action-label { overflow:visible; text-overflow:clip; white-space:normal; word-break:keep-all; }

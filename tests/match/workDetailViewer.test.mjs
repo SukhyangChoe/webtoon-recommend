@@ -22,6 +22,9 @@ function load(relative, dependencies) {
   return compiledModule.exports;
 }
 
+const detailResultModules = Object.fromEntries(['murimResults','fantasyResults','romanceRopanResults','dramaDailyResults','thrillerHorrorResults']
+  .map(name => [`@/data/tests/${name}`, load(`../../src/data/tests/${name}.ts`, {})]));
+
 function harness(fitOverride) {
   const rows=[], recommendations=new Map(), reads=[];
   let currentWork = {canonical_webtoon_id:'work-1',title:'작품',platform:'네이버',main_genre:'murim',recommendation:murim};
@@ -35,11 +38,13 @@ function harness(fitOverride) {
   };
   database.unsafe=async (sql,values)=>{
     reads.push({sql,values});
+    if(sql.includes('join lateral')){const id=values[0].slice(1,-1);return (recommendations.get(id)??[]).map((recommendation,index)=>({profile_id:id,canonical_webtoon_id:'reference-'+index,recommended:true,rating:null,raw_data:{recommendation}}));}
     assert.match(sql,/where profiles.anonymous_id = \$1::uuid order by snapshots.completed_at desc, snapshots.snapshot_id desc limit 1/);
     return rows.filter(row=>row.anonymous_id===values[0]).sort((a,b)=>b.completed_at.localeCompare(a.completed_at)||b.snapshot_id.localeCompare(a.snapshot_id)).slice(0,1);
   };
   const results=load('../../src/features/match/server/resultStore.ts',{'./database':{getMatchDatabase:()=>database}});
   const details=load('../../src/features/match/server/workDetailStore.ts',{
+    ...detailResultModules,
     'server-only':{},'./database':{getMatchDatabase:()=>database},'./resultStore':results,
     ...(fitOverride?{'../engine/recommendationFitEngine.mjs':{calculateRecommendationFit:()=>fitOverride}}:{}),
     '@/data/tags/tagLabels':{tagLabelMap:{revenge:'복수',love:'사랑'}},
@@ -61,6 +66,8 @@ test('work detail uses the viewer’s latest test, current saved works and curre
   assert.equal(initial.fitStatus,'ready');
   assert.equal(initial.fit.profilePublicId,'new-result');
   assert.equal(initial.fit.percent,100);
+  assert.deepEqual(Array.from(initial.fit.axes.find(axis=>axis.key==='tagScores').evidence.shared),['복수']);
+  assert.equal(initial.fit.axes.find(axis=>axis.key==='typeScores').evidence.comparable,false);
   assert.equal((await h.details.getWorkDetail('work-1',viewerB)).fit.percent,0,'another viewer uses their own different taste');
   h.recommendations.set(viewerA,[romance]);
   const afterRecommendations=await h.details.getWorkDetail('work-1',viewerA);
@@ -70,7 +77,7 @@ test('work detail uses the viewer’s latest test, current saved works and curre
   assert.ok(afterRecommendations.fit.percent<initial.fit.percent,'saved recommendation changes affect the very next read');
   h.changeWorkVector(romance);
   const afterWork=await h.details.getWorkDetail('work-1',viewerA);
-  assert.ok(afterWork.fit.percent>afterRecommendations.fit.percent,'updated work analysis affects the very next read');
+  assert.notEqual(afterWork.fit.percent,afterRecommendations.fit.percent,'updated work analysis affects the very next read without assuming one saved work dominates the test');
   h.recommendations.set(viewerA,[]);
   assert.equal((await h.details.getWorkDetail('work-1',viewerA)).fit.percent,0,'removing saved works restores test-only taste');
   h.snapshot(viewerA,'retested-result','2026-10-04',romance);

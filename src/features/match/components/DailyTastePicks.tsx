@@ -6,18 +6,22 @@ import { loadWorkResource } from '../api/loadWorkResource.mjs';
 import { WorkCover } from './RecommendationWork';
 import { WorkDetailLink } from './WorkDetailLink';
 import { MatchIcon } from './MatchIcon';
+import { PlatformMark } from './PlatformMark';
 import { MatchLoading } from './MatchLoading';
 import { TasteAvoidanceWarning, type AvoidanceWarning } from './TasteAvoidanceWarning';
 import { readDailyPicksResponse } from '../api/dailyPicksProgress.mjs';
 import { useDailyPickProgress, type DailyPickProgressStage } from './useDailyPickProgress';
 import { isDailyRecalculationStage } from '../config/dailyPicksPresentation.mjs';
-import { safeOfficialWorkUrl } from '../config/workDetailPresentation.mjs';
 import { useDailyPickSheet } from './useDailyPickSheet';
 
-type DailyPick = { canonicalWebtoonId: string; title: string; mainGenreLabel: string; platform: string; coverUrl: string | null; officialUrl?: string | null; avoidanceWarnings?: AvoidanceWarning[]; matchReason?: { version: number; summary: string; labels: string[]; referenceWork?: {canonicalWebtoonId:string;title:string;labels:string[]} } };
+type DailyPick = { canonicalWebtoonId: string; title: string; mainGenreLabel: string; platform: string; coverUrl: string | null; keywords?: string[]; officialUrl?: string | null; avoidanceWarnings?: AvoidanceWarning[]; matchReason?: { version: number; summary: string; labels: string[]; referenceWork?: {canonicalWebtoonId:string;title:string;labels:string[];similarityScore?:number} } };
 type DailyPicks = { publicProfileId: string; mode: 'personalized' | 'preparing'; selectionVersion: string; expiresAt?: string; retryAfterMs?: number; items: DailyPick[] };
 const OPEN_HASH = '#daily-picks';
 const CHANGE_EVENT = 'wm-daily-picks-change';
+function comparisonParticle(title: string) {
+  const last = title.trim().replace(/[’'"」』)\]]+$/u, '').slice(-1).charCodeAt(0);
+  return last >= 0xac00 && last <= 0xd7a3 && (last - 0xac00) % 28 !== 0 ? '과' : '와';
+}
 function subscribe(listener: () => void) {
   for (const event of ['popstate', 'hashchange', CHANGE_EVENT]) window.addEventListener(event, listener);
   return () => { for (const event of ['popstate', 'hashchange', CHANGE_EVENT]) window.removeEventListener(event, listener); };
@@ -34,6 +38,7 @@ export function DailyTastePicks({ publicProfileId, verified }: { publicProfileId
   const sheetBody = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const pushedEntry = useRef(false);
+  const backdropPress = useRef(false);
   const loading = useRef(false);
   const pendingSince = useRef<number | null>(null);
   const restoreScroll = useRef<number | null>(null);
@@ -55,8 +60,10 @@ export function DailyTastePicks({ publicProfileId, verified }: { publicProfileId
       if (detail?.profileId !== publicProfileId || detail.membershipChanged === false) return;
       pendingSince.current = null; setData(null); setError(''); setRetry(value=>value+1);
     };
+    const libraryChanged = (event: Event) => { const detail=(event as CustomEvent).detail; if(detail?.tasteChanged)changed(new CustomEvent('taste',{detail:{...detail,membershipChanged:true}})); };
     window.addEventListener('match-recommendations-changed',changed);
-    return () => window.removeEventListener('match-recommendations-changed',changed);
+    window.addEventListener('match-library-changed',libraryChanged);
+    return () => {window.removeEventListener('match-recommendations-changed',changed);window.removeEventListener('match-library-changed',libraryChanged);};
   }, [publicProfileId,verified]);
 
   useEffect(() => {
@@ -179,7 +186,7 @@ export function DailyTastePicks({ publicProfileId, verified }: { publicProfileId
     }
   }, [open, data]);
 
-  const {handle:sheetHandle,expanded:sheetExpanded,close} = useDailyPickSheet(open,dialog,commitClose);
+  const {close} = useDailyPickSheet(open,dialog,commitClose);
 
   function show() {
     if (open) return;
@@ -216,38 +223,41 @@ export function DailyTastePicks({ publicProfileId, verified }: { publicProfileId
       const first = controls[0], last = controls[controls.length - 1];
       if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
       else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
-    }} onCancel={event => { event.preventDefault(); close(); }} onClick={event => {
+    }} onCancel={event => { event.preventDefault(); close(); }} onPointerDown={event => {
+      const rect = event.currentTarget.getBoundingClientRect();
+      backdropPress.current = event.target === event.currentTarget && (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom);
+    }} onClick={event => {
       if (event.target !== event.currentTarget) return;
       const rect = event.currentTarget.getBoundingClientRect();
-      if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) close();
+      if (backdropPress.current && (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom)) close();
+      backdropPress.current = false;
     }}>
-      <button ref={sheetHandle} className="wm-daily-sheet-grab" type="button" aria-label="취향작 팝업 크기 조절" aria-expanded={sheetExpanded}><span /></button>
-      <header className="wm-daily-sheet-heading"><div><p className="wm-daily-eyebrow">나를 위한 맞춤 추천</p><h2 id={titleId}>오늘의 취향작</h2></div><button className="wm-daily-close" type="button" onClick={close} aria-label="오늘의 취향작 닫기" autoFocus><MatchIcon name="close" /></button></header>
+      <div className="wm-daily-sheet-grab" aria-hidden="true"><span /></div>
+      <header className="wm-daily-sheet-heading"><div><h2 id={titleId}>오늘의 취향작</h2></div><button className="wm-daily-close" type="button" onClick={close} aria-label="오늘의 취향작 닫기" autoFocus><MatchIcon name="close" /></button></header>
       <div ref={sheetBody} className="wm-daily-sheet-body" tabIndex={0} aria-label="오늘의 취향작 목록 스크롤">
       {error ? <div className="wm-daily-state" role="alert"><p>{error}</p><button type="button" onClick={() => { pendingSince.current = null; setRetry(value => value + 1); }}>다시 불러오기</button></div> : !data || data.mode === 'preparing' ? <div className="wm-daily-state" aria-busy="true">{showProgress ? <MatchLoading message={loadingMessage} /> : <div className="wm-daily-quiet-placeholder" aria-hidden="true">{[0,1,2].map(index=><span key={index}><i /><span><i /><i /></span></span>)}</div>}</div> : !items.length ? <p className="wm-daily-state">현재 보여드릴 수 있는 작품을 준비 중이에요.</p> : <ol className="wm-daily-list">{items.map(item => <li key={item.canonicalWebtoonId}>
         <div className="wm-daily-work">
-          <WorkDetailLink id={item.canonicalWebtoonId} returnTo={`/match/result/${encodeURIComponent(publicProfileId)}${OPEN_HASH}`} onOpen={rememberScroll} className="wm-daily-cover-link" label={`${item.title} 표지로 더 알아보기`}><WorkCover item={item} sizes="(max-width: 360px) 76px, 94px" /></WorkDetailLink>
-          <div className="wm-daily-work-copy">
-            <small>{item.platform}</small><h3 title={item.title}><WorkDetailLink id={item.canonicalWebtoonId} returnTo={`/match/result/${encodeURIComponent(publicProfileId)}${OPEN_HASH}`} onOpen={rememberScroll} label={`${item.title} 제목으로 더 알아보기`}>{item.title}</WorkDetailLink></h3><span>{item.mainGenreLabel}</span>
-            <WorkDetailLink id={item.canonicalWebtoonId} returnTo={`/match/result/${encodeURIComponent(publicProfileId)}${OPEN_HASH}`} onOpen={rememberScroll} className="wm-daily-detail" label={`${item.title} 더 알아보기`}>더 알아보기<MatchIcon name="arrowRight" /></WorkDetailLink>
+          <div className="wm-daily-artwork">
+            <WorkDetailLink id={item.canonicalWebtoonId} returnTo={`/match/result/${encodeURIComponent(publicProfileId)}${OPEN_HASH}`} onOpen={rememberScroll} className="wm-daily-cover-link" label={`${item.title} 표지로 더 알아보기`}><WorkCover item={item} sizes="(max-width: 360px) 112px, 136px" /></WorkDetailLink>
+            <span className="wm-daily-genre">{item.mainGenreLabel}</span>
+            <PlatformMark platform={item.platform} officialUrl={item.officialUrl} />
           </div>
-          <DailyPickWatch item={item} />
+          <div className="wm-daily-work-copy">
+            <div className="wm-daily-work-heading">
+            <div className="wm-daily-work-top">
+              {typeof item.matchReason?.referenceWork?.similarityScore==='number' ? <div className="wm-daily-similarity" aria-label={`취향 ${item.matchReason.referenceWork.similarityScore}%, 내 추천작과 닮은 정도`}><b>취향 {item.matchReason.referenceWork.similarityScore}<small>%</small></b></div> : null}
+            </div>
+            <div className="wm-daily-title-line"><h3 title={item.title}><WorkDetailLink id={item.canonicalWebtoonId} returnTo={`/match/result/${encodeURIComponent(publicProfileId)}${OPEN_HASH}`} onOpen={rememberScroll} className="wm-daily-title-link" label={`${item.title} 제목으로 더 알아보기`}><span>{item.title}</span><MatchIcon name="chevron" /></WorkDetailLink></h3></div>
+            </div>
+            {item.matchReason?.referenceWork ? <div className="wm-daily-match-reason"><p><WorkDetailLink id={item.matchReason.referenceWork.canonicalWebtoonId} returnTo={`/match/result/${encodeURIComponent(publicProfileId)}${OPEN_HASH}`} onOpen={rememberScroll} className="wm-daily-reference" label={`내 추천작 ${item.matchReason.referenceWork.title} 더 알아보기`}><strong>{item.matchReason.referenceWork.title}</strong><span>{comparisonParticle(item.matchReason.referenceWork.title)} 닮았어요</span></WorkDetailLink></p></div> : null}
+            {item.keywords?.length ? <ul className="wm-daily-keywords" aria-label="작품의 주요 키워드">{item.keywords.map(keyword => <li key={keyword}>#{keyword}</li>)}</ul> : null}
+          </div>
         </div>
-        {item.matchReason?.summary ? <div className="wm-daily-match-reason"><p><span aria-hidden="true">✦</span> 나와 맞는 부분</p>{item.matchReason.referenceWork ? <WorkDetailLink id={item.matchReason.referenceWork.canonicalWebtoonId} returnTo={`/match/result/${encodeURIComponent(publicProfileId)}${OPEN_HASH}`} onOpen={rememberScroll} className="wm-daily-reference" label={`내 추천작 ${item.matchReason.referenceWork.title} 더 알아보기`}><MatchIcon name="book" /><span>내 추천작 <strong>{item.matchReason.referenceWork.title}</strong>와 닮았어요</span><MatchIcon name="chevron" /></WorkDetailLink> : null}<span>{item.matchReason.summary}</span></div> : null}
         <TasteAvoidanceWarning warnings={item.avoidanceWarnings ?? []} compact />
       </li>)}</ol>}
-      <p className="wm-daily-sheet-note">매일 자정, 한국시간 기준으로 새로 골라요. 취향 답변이나 내 추천작을 바꾸면 바로 반영돼요.</p>
+      <p className="wm-daily-sheet-note">매일 자정, 한국시간 기준으로 새로 골라요. 취향 답변이나 컬렉션의 별점·추천작을 바꾸면 바로 반영돼요.</p>
       <button className="wm-daily-return" type="button" onClick={close}>내 결과로 돌아가기</button>
       </div>
     </dialog>
   </section>;
-}
-
-function DailyPickWatch({ item }: { item: DailyPick }) {
-  const officialUrl = safeOfficialWorkUrl(item.officialUrl);
-  if (!officialUrl) return null;
-  return <a className="wm-daily-watch" href={officialUrl} target="_blank" rel="noopener noreferrer" aria-label={`${item.title} ${item.platform}에서 감상하기 (새 탭)`}>
-    <span className="wm-daily-book-disc" aria-hidden="true"><MatchIcon name="bookClosed" className="wm-daily-book-closed" /><MatchIcon name="book" className="wm-daily-book-open" /></span>
-    <span>감상하기</span>
-  </a>;
 }

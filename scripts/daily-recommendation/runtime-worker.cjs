@@ -8,7 +8,7 @@ const { verify, VERSION } = require('./runtime-contract.cjs');
 let bytes = 0, chunks = [];
 process.stdin.on('data', chunk => {
   bytes += chunk.length;
-  if (bytes > 512 * 1024) process.exit(2);
+  if (bytes > 8 * 1024 * 1024) process.exit(2);
   chunks.push(chunk);
 });
 process.stdin.on('end', async () => {

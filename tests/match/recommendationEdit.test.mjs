@@ -16,8 +16,9 @@ function store({owner=true,member=true,current=[],available=[{recommendation_reg
  const sql=async(strings,...values)=>{
   const query=strings.join('?');statements.push({query,values});
   if(query.includes('for update of p'))return owner?[{profile_id:'profile'}]:[];
+  if(query.includes('from public.match_library_entries'))return [{canonical_webtoon_id:'work'}];
   if(query.includes('order by sort_order') && query.includes('select canonical_webtoon_id,sort_order'))return current;
-  if(query.includes('lock_recommendation_catalog'))return available;
+  if(query.includes('lock_personal_recommendation_catalog'))return available;
   if(query.includes('select canonical_webtoon_id'))return member?[{canonical_webtoon_id:'work'}]:[];
   return [];
  };
@@ -67,10 +68,11 @@ test('single-work API validates input, returns only current public items and ref
   '@/features/match/server/apiErrors':{toMatchApiFailure:()=>({error:'FAILED',status:500})},
  });
  const context={params:Promise.resolve({profilePublicId:'public',canonicalWebtoonId:'work'})};
- for(body of [null,{}, {anonymousId:'invalid',recommendationComment:'x'}, {anonymousId:'valid-owner'}, {anonymousId:'valid-owner',recommendationComment:123}]){
+ for(body of [null,{}, {anonymousId:'invalid',recommendationComment:'x'}, {anonymousId:'valid-owner',recommendationComment:123}]){
   assert.equal((await api.PATCH({},context)).status,400);assert.equal((await api.POST({},context)).status,400);
  }
  assert.equal(edits,0);
+ body={anonymousId:'valid-owner'};assert.equal((await api.PATCH({},context)).status,400);
  body={anonymousId:'valid-owner',recommendationComment:'수정'};
  assert.equal((await api.PATCH({},context)).status,200);assert.equal(refreshes,0);
  body={anonymousId:'valid-owner'};const deleted=await api.DELETE({},context);
@@ -86,8 +88,8 @@ test('add locks owner and catalog, compacts gaps, appends one work and retains i
  await s.editProfileRecommendation({...input,action:'add',recommendationComment:'  좋아요  '});
  assert.deepEqual(s.comments,[['profile','work','좋아요']]);
  assert.match(s.statements[0].query,/for update of p/);
- assert.match(s.statements[2].query,/lock_recommendation_catalog/);
- assert.match(s.statements[3].query,/row_number\(\) over\(order by sort_order\)/);
+ assert.match(s.statements[3].query,/lock_personal_recommendation_catalog/);
+ assert.match(s.statements[4].query,/row_number\(\) over\(order by sort_order\)/);
  assert.match(s.statements.at(-1).query,/insert into public.match_profile_recommendations/);
  assert.deepEqual(s.statements.at(-1).values,['profile','work',2,'좋아요']);
  assert.doesNotMatch(s.statements.map(x=>x.query).join(''),/delete|match_recommendation_comment_likes/i);
@@ -103,7 +105,7 @@ test('add rejects foreign owners, duplicate/eleventh work, unavailable or restri
   const s=store(options);await assert.rejects(s.editProfileRecommendation({...input,action:'add',recommendationComment:null}),new RegExp(error));
   assert.equal(s.comments.length,0);assert.ok(s.statements.every(x=>!/^\s*(delete|update|insert|with)/.test(x.query)));
  }
- for(const value of [undefined,123,'가'.repeat(81)]) {
+ for(const value of [123,'가'.repeat(81)]) {
   const s=store();await assert.rejects(s.editProfileRecommendation({...input,action:'add',recommendationComment:value}),/INVALID_RECOMMENDATION_COMMENT/);assert.equal(s.statements.length,0);
  }
 });

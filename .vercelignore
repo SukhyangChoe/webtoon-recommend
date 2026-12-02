@@ -11,6 +11,9 @@ node_modules
 .codex
 /coverage
 /tests
+/output
+/outputs
+/scripts/review-booklet
 *.tsbuildinfo
 /*.log
 .DS_Store

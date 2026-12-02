@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { BrandBar } from "../components/layout/BrandBar";
 import "./globals.css";
+import "./typography.css";
 
 export const metadata: Metadata = {
   title: {

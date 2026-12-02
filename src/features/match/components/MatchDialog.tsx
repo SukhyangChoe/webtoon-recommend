@@ -5,8 +5,8 @@ import { createPortal } from "react-dom";
 import { MatchIcon } from "./MatchIcon";
 
 /** Shared modal: focus trap, background inertness, Escape/backdrop closing and focus restoration. */
-export function MatchDialog({ titleId, onClose, children, sheet = false, busy = false }: {
-  titleId: string; onClose: () => void; children: ReactNode; sheet?: boolean; busy?: boolean;
+export function MatchDialog({ titleId, onClose, children, sheet = false, busy = false, className = '' }: {
+  titleId: string; onClose: () => void; children: ReactNode; sheet?: boolean; busy?: boolean; className?: string;
 }) {
   const dialogRef = useRef<HTMLElement>(null);
   const closeRef = useRef(onClose);
@@ -24,8 +24,9 @@ export function MatchDialog({ titleId, onClose, children, sheet = false, busy = 
     inertElements.forEach((element) => { element.inert = true; });
     document.body.style.overflow = "hidden";
     const focusable = () => Array.from(dialog.querySelectorAll<HTMLElement>('a[href], button:not(:disabled), input:not(:disabled), textarea:not(:disabled), select:not(:disabled), [tabindex="0"]')).filter((element) => element.getClientRects().length > 0);
-    (focusable()[0] ?? dialog).focus();
+    (focusable()[0] ?? dialog).focus({ preventScroll: true });
     function onKey(event: KeyboardEvent) {
+      if (dialog?.closest("[inert]")) return;
       if (event.key === "Escape" && !busyRef.current) { event.preventDefault(); closeRef.current(); }
       if (event.key !== "Tab") return;
       const elements = focusable();
@@ -41,14 +42,14 @@ export function MatchDialog({ titleId, onClose, children, sheet = false, busy = 
       document.removeEventListener("keydown", onKey);
       document.body.style.overflow = overflow;
       inertElements.forEach((element, index) => { element.inert = priorInert[index]; });
-      if (previous?.isConnected) previous.focus();
+      if (previous?.isConnected) previous.focus({ preventScroll: true });
     };
   }, []);
 
   if (typeof document === "undefined") return null;
   return createPortal(<div className={`wm-dialog-backdrop${sheet ? " is-sheet" : ""}`} onClick={(event) => {
     if (event.target === event.currentTarget && !busy) onClose();
-  }}><section ref={dialogRef} className={`wm-dialog${sheet ? " wm-bottom-sheet" : ""}`} role="dialog" aria-modal="true" aria-labelledby={titleId} aria-busy={busy} tabIndex={-1}>
+  }}><section ref={dialogRef} className={`wm-dialog${sheet ? " wm-bottom-sheet" : ""} ${className}`} role="dialog" aria-modal="true" aria-labelledby={titleId} aria-busy={busy} tabIndex={-1}>
     <div className="wm-dialog-top" onPointerDown={(event) => {
       if (!sheet || event.target instanceof Element && event.target.closest("button")) return;
       gesture.current = { x: event.clientX, y: event.clientY };

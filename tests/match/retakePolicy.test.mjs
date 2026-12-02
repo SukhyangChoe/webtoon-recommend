@@ -62,7 +62,7 @@ test('restart SQL is owner-scoped and never deletes profiles, snapshots or parti
   }
 });
 
-test('murim retake reproduces the reported recommendation override and is murim-first after clearing', () => {
+test('murim retake is no longer overridden by only three unrelated recommendations and remains murim-first after clearing', () => {
   const answers = {
     genre: Object.fromEntries(seed.publicGenrePolicy.publicGenres.map(({ genreKey }) => [genreKey, genreKey === 'murim' ? 'high' : genreKey === 'action' ? 'medium' : 'low'])),
     duels: {
@@ -80,8 +80,8 @@ test('murim retake reproduces the reported recommendation override and is murim-
   const catalog = JSON.parse(readFileSync(new URL('../../src/data/webtoons/webtoons_seed_current.json', import.meta.url), 'utf8'));
   const recommendations = ids.map(id => catalog.find(work => work.canonicalWebtoonId === id).recommendation);
   const blended = applyRecommendationTaste(snapshot, recommendations, seed);
-  assert.equal(blended.displayGenres[0].genreKey, 'ropan');
-  assert.equal(blended.recommendationInfluence.recommendationPercent, 80);
+  assert.equal(blended.displayGenres[0].genreKey, 'murim');
+  assert.equal(blended.recommendationInfluence.recommendationPercent, 43);
   const restarted = applyRecommendationTaste(snapshot, [], seed);
   assert.equal(restarted.displayGenres[0].genreKey, 'murim');
   assert.deepEqual(restarted.recommendationInfluence, { workCount: 0, recommendationPercent: 0, testPercent: 100 });

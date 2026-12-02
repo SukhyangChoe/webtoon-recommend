@@ -56,8 +56,12 @@ const { chromium } = require('playwright');
       assert.equal(await page.evaluate(() => window.copyAttempts.at(-1)), expected);
     }
     await page.goto(base + '/match/result/public-result?from=pair&returnTo=not-for-sharing');
-    await footer.getByRole('link', { name: '내 취향 관계도', exact: true }).waitFor();
-    assert.ok(await page.getByRole('link',{name:'내 추천작 관리',exact:true}).evaluate(el=>el.firstElementChild.tagName.toLowerCase()==='svg'&&el.lastElementChild.textContent==='관리'&&el.firstElementChild.getBoundingClientRect().right<=el.lastElementChild.getBoundingClientRect().left),'settings icon appears before the manage label');
+    await footer.getByRole('link', { name: '내 관계도', exact: true }).waitFor();
+    const collection=page.locator('.wm-recommendations-heading').getByRole('link',{name:'내 컬렉션',exact:true});
+    assert.equal(await collection.getAttribute('href'),'/match/result/public-result/library');
+    assert.equal(await page.locator('.wm-recommendations-heading a').count(),1,'one collection entry replaces duplicate management links');
+    assert.equal(await page.locator('.wm-recommendations-heading svg').count(),2,'only the heading book and navigation chevron remain');
+    for(const width of [320,390,540]){await page.setViewportSize({width,height:844});assert.ok(await collection.evaluate(el=>{const link=el.getBoundingClientRect(),title=el.parentElement.querySelector('h2').getBoundingClientRect();return title.right<link.left&&link.height>=44&&link.right<=innerWidth;}),'collection entry fits beside the heading at '+width);}
     assert.equal(await footer.locator('.match-button').count(), 3);
     await copy(base + '/match/c/own-invite');
     await page.getByRole('status').filter({ hasText: '초대 링크를 복사했어요.' }).waitFor();

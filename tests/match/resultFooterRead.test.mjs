@@ -19,13 +19,13 @@ test('result read returns owner-only navigation with no full challenge or extra 
   let reads=0;
   const database=async()=>{reads++;return [];};
   database.unsafe=async(query,values)=>{
-   reads++;assert.match(query,/case when snapshot.anonymous_id = \$2::text/);assert.match(query,/status = 'active'/);
+   reads++;if(query.includes('join lateral'))return [];assert.match(query,/case when snapshot.anonymous_id = \$2::text/);assert.match(query,/status = 'active'/);
    assert.deepEqual(Array.from(values),['public-result',viewer]);
    return [{snapshot_id:'snapshot',profile_id:'private-profile',public_profile_id:'public-result',anonymous_id:owner,display_name:'닉네임',snapshot_data:{},active_challenge_code:viewer===owner?code:null}];
   };
   const store=load('../../src/features/match/server/resultStore.ts',{
    './database':{getMatchDatabase:()=>database},
-   '../engine/recommendationTasteEngine.mjs':{applyRecommendationTaste:snapshot=>snapshot},
+   '../engine/recommendationTasteEngine.mjs':{applyCollectionTaste:snapshot=>snapshot},
    '../engine/resultEngine.mjs':{toPublicTasteResult:snapshot=>({publicProfileId:snapshot.publicProfileId}),buildTasteSnapshot:()=>({})},
    './nickname.mjs':{sanitizeMatchNickname:value=>value},
   });

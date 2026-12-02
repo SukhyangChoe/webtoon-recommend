@@ -1,12 +1,13 @@
 "use client";
 
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
-import { recommendationGenreLabel, recommendationScrollTarget, recommendationTitleMotion, workCoverSources } from "../config/recommendationPresentation.mjs";
+import { recommendationGenreLabel, recommendationScrollTarget, workCoverSources } from "../config/recommendationPresentation.mjs";
 import { readRailOffset, writeRailOffset } from '../storage/workReturnStorage.mjs';
 import { WorkDetailLink } from './WorkDetailLink';
 import { useHorizontalScrollIndicator } from './useHorizontalScrollIndicator';
 import { MatchIcon } from './MatchIcon';
 import Link from 'next/link';
+import { ScrollingWorkTitle } from './ScrollingWorkTitle';
 
 export type RecommendationWorkItem = {
   commentId?: string | null;
@@ -16,52 +17,20 @@ export type RecommendationWorkItem = {
   coverUrl?: string | null;
   introduction?: string | null;
   recommendationComment?: string | null;
+  recommendationCommentEdited?: boolean;
   likeCount?: number;
   mainGenreLabel?: string;
   tasteFitHighlighted?: boolean;
   tasteFitWorthTrying?: boolean;
 };
 
-export function WorkCover({ item, eager = false, sizes, decorative = false }: { item: Pick<RecommendationWorkItem, "title" | "coverUrl">; eager?: boolean; sizes?: string; decorative?: boolean }) {
+export function WorkCover({ item, eager = false, sizes, decorative = false, compact = false }: { item: Pick<RecommendationWorkItem, "title" | "coverUrl">; eager?: boolean; sizes?: string; decorative?: boolean; compact?: boolean }) {
   const { src, srcSet } = workCoverSources(item.coverUrl);
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
   return src && failedSrc !== src
     // eslint-disable-next-line @next/next/no-img-element -- Pre-sized immutable WebP variants are served directly by Storage CDN.
     ? <img className="wm-work-cover" src={src} srcSet={srcSet} sizes={srcSet ? (sizes ?? (eager ? '(max-width: 540px) 100vw, 540px' : '(max-width: 350px) 144px, 176px')) : undefined} alt={decorative ? '' : `${item.title} 작품 커버`} aria-hidden={decorative || undefined} width={83} height={129} loading={eager ? 'eager' : 'lazy'} decoding="async" onError={() => setFailedSrc(src)} />
-    : <div className="wm-work-cover wm-work-cover--empty" role={decorative ? undefined : 'img'} aria-label={decorative ? undefined : '작품 커버 미등록'} aria-hidden={decorative || undefined}><span className="wm-cover-book" aria-hidden="true" /><span>커버 준비 중</span></div>;
-}
-
-function RecommendationTitle({ title, level }: { title: string; level: 3 | 4 }) {
-  const headingRef = useRef<HTMLHeadingElement>(null);
-  const Heading = level === 3 ? 'h3' : 'h4';
-  useEffect(() => {
-    const heading = headingRef.current;
-    const text = heading?.firstElementChild as HTMLSpanElement | null;
-    if (!heading || !text) return;
-    let disposed = false;
-    const measure = () => {
-      if (disposed) return;
-      const overflow = Math.max(0, text.offsetWidth - heading.clientWidth);
-      const { travel, duration, moveStartPercent, moveEndPercent } = recommendationTitleMotion(overflow ? overflow + 2 : 0);
-      // Keep the entire title as one accessible heading, without duplicated text.
-      heading.dataset.overflow = String(heading.clientWidth > 0 && overflow > 1);
-      text.style.setProperty('--wm-title-travel', `${-travel}px`);
-      text.style.setProperty('--wm-title-duration', `${duration}s`);
-      text.style.setProperty('--wm-title-move-start', `${moveStartPercent}%`);
-      text.style.setProperty('--wm-title-move-end', `${moveEndPercent}%`);
-    };
-    const resize = new ResizeObserver(measure);
-    resize.observe(heading);
-    resize.observe(text);
-    const visibility = new IntersectionObserver(([entry]) => {
-      heading.dataset.visible = String(entry.isIntersecting);
-    });
-    visibility.observe(heading);
-    measure();
-    void document.fonts.ready.then(measure);
-    return () => { disposed = true; resize.disconnect(); visibility.disconnect(); };
-  }, [title]);
-  return <Heading ref={headingRef} className="wm-scrolling-title" title={title}><span>{title}</span></Heading>;
+    : <div className={`wm-work-cover wm-work-cover--empty${compact ? ' wm-work-cover--compact' : ''}`} role={decorative ? undefined : 'img'} aria-label={decorative ? undefined : '작품 커버 미등록'} aria-hidden={decorative || undefined}><span className="wm-cover-book" aria-hidden="true" /><span>커버 준비 중</span></div>;
 }
 
 // Personal and pair results share the same presentation and separate link/like hit areas.
@@ -82,7 +51,7 @@ export function RecommendationCard({ item, returnTo, onOpen, headingLevel = 4, l
         <span className="wm-pair-work-fit wm-pair-work-fit--worth-trying">볼 만한</span>
       ) : null}
       <div className="wm-pair-work-copy">
-        {onEdit ? <button type="button" className="wm-pair-work-title wm-work-edit-target" onClick={onEdit} aria-label={`${item.title} 추천 수정`}><RecommendationTitle title={item.title} level={headingLevel} /></button> : <WorkDetailLink id={item.canonicalWebtoonId} returnTo={returnTo} onOpen={onOpen} className="wm-pair-work-title"><RecommendationTitle title={item.title} level={headingLevel} /></WorkDetailLink>}
+        {onEdit ? <button type="button" className="wm-pair-work-title wm-work-edit-target" onClick={onEdit} aria-label={`${item.title} 추천 수정`}><ScrollingWorkTitle title={item.title} as={headingLevel === 3 ? 'h3' : 'h4'} /></button> : <WorkDetailLink id={item.canonicalWebtoonId} returnTo={returnTo} onOpen={onOpen} className="wm-pair-work-title"><ScrollingWorkTitle title={item.title} as={headingLevel === 3 ? 'h3' : 'h4'} /></WorkDetailLink>}
         <div className="wm-pair-work-meta"><small>{item.mainGenreLabel ?? recommendationGenreLabel(item.mainGenre)}</small></div>
       </div>
     </div>
@@ -91,7 +60,7 @@ export function RecommendationCard({ item, returnTo, onOpen, headingLevel = 4, l
       <div className="wm-comment-actions">
       {onEdit ? <button type="button" className="wm-recommendation-edit" aria-label={`${item.title} ${item.recommendationComment?.trim() ? '추천 코멘트 수정 및 삭제' : '추천 한마디 입력'}`} onClick={onEdit}><MatchIcon name="edit" /></button> : null}
       {likeAction ? <button type="button" className={`wm-pair-work-like${likeAction.liked ? ' is-liked' : ''}`} disabled={likeAction.saving} aria-pressed={likeAction.liked} aria-label={`${item.title} 추천 코멘트 ${likeAction.liked ? '좋아요 취소' : '좋아요'}`} onClick={event => { event.preventDefault(); event.stopPropagation(); likeAction.onToggle(); }}><span aria-hidden="true">{likeAction.liked ? '♥' : '♡'}</span><b>{item.likeCount ?? 0}</b></button> : <span className="wm-pair-work-like-count" aria-label={`추천 코멘트 좋아요 ${item.likeCount ?? 0}개`}><span aria-hidden="true">♡</span> {item.likeCount ?? 0}</span>}
-    </div></div> : onEdit ? <button type="button" className="wm-recommendation-comment-needed" aria-label={`${item.title} 추천 한마디 입력`} onClick={onEdit}><b aria-hidden="true">!</b><span>추천 한마디</span></button> : null}
+    </div>{item.recommendationCommentEdited?<small className="wm-comment-edited">수정됨</small>:null}</div> : onEdit ? <button type="button" className="wm-recommendation-comment-needed" aria-label={`${item.title} 추천 한마디 입력`} onClick={onEdit}><b aria-hidden="true">!</b><span>추천 한마디</span></button> : null}
   </article>;
 }
 

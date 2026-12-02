@@ -24,13 +24,14 @@ function harness(){
     ['conflict',{canonical_webtoon_id:'conflict',title:'등급 충돌',metadata:{isAdult:false,ageRating:'19세'}}],
   ]);
   const saved=new Map([['safe',{canonical_webtoon_id:'safe',recommendation_comment:'기존 이유',sort_order:1}]]),statements=[],writes=[];
-  let owner=true;
+  let owner=true,library=true;
   const row=work=>({...work,platform:'네이버',main_genre:'murim',official_url:null,recommendation_registration_blocked:!isPublicCatalogWork({metadata:work.metadata})});
   const database=async(strings,...values)=>{
     const query=strings.join('?').replace(/\s+/g,' ').trim();statements.push({query,values});
     if(query.includes('from public.match_profiles profiles'))return owner?[{profile_id:'profile'}]:[];
-    if(query.includes('from public.webtoons')||query.includes('from public.lock_recommendation_catalog')){
-      if(query.includes('from public.lock_recommendation_catalog')){
+    if(query.includes('from public.match_library_entries'))return library?values[1].map(id=>({canonical_webtoon_id:id})):[];
+    if(query.includes('from public.webtoons')||query.includes('from public.lock_personal_recommendation_catalog')){
+      if(query.includes('from public.lock_personal_recommendation_catalog')){
         return values[0].map(id=>catalog.get(id)).filter(Boolean).map(row);
       }
       assert.match(query,/public\.webtoon_is_public_safe\(raw_data\)/,'restriction is read from current DB metadata');
@@ -50,7 +51,7 @@ function harness(){
   database.begin=callback=>callback(database);
   const store=load('../../src/features/match/server/webtoonCatalogStore.ts',{'server-only':{},'./database':{getMatchDatabase:()=>database},'./recommendationCommentStore':{writeRecommendationComment:async()=>{}}});
   const save=recommendations=>store.replaceProfileRecommendations({publicProfileId:'result',anonymousId:'owner',recommendations});
-  return {store,save,catalog,saved,writes,statements,setOwner:value=>{owner=value;}};
+  return {store,save,catalog,saved,writes,statements,setOwner:value=>{owner=value;},setLibrary:value=>{library=value;}};
 }
 
 test('both searches restrict isAdult=true only; unknown, sexualCore and rating text do not block',async()=>{
@@ -119,3 +120,5 @@ test('registration denial is a clear 403 API response and skips compatibility re
   const response=await route.PUT(new Request('http://localhost/api/v1/results/result/recommendations',{method:'PUT',headers:{'content-type':'application/json'},body:JSON.stringify({anonymousId:'11111111-1111-4111-8111-111111111111',canonicalWebtoonIds:['restricted']})}),{params:Promise.resolve({profilePublicId:'result'})});
   assert.equal(response.status,403);assert.deepEqual(await response.json(),{error:'RECOMMENDATION_AGE_VERIFICATION_REQUIRED'});assert.equal(refreshed,0);
 });
+
+test('bulk replacement cannot register any work outside the owner library',async()=>{const h=harness();h.setLibrary(false);await assert.rejects(h.save([{canonicalWebtoonId:'safe'}]),/LIBRARY_ENTRY_REQUIRED/);assert.equal(h.writes.length,0);assert.equal(h.saved.size,1);});

@@ -119,11 +119,11 @@ const { chromium } = require('playwright');
     await context.addCookies([{ name: 'wm_aid', value: ownerIdentity.anonymous_id, url: base }]);
     await page.goto(`${base}/match/result/${owner.publicProfileId}`);
     const heading = page.locator('.wm-recommendations-heading');
-    const manage = page.getByRole('link', { name: '내 추천작 관리', exact: true });
+    const manage = page.getByRole('link', { name: '내 컬렉션', exact: true });
     await manage.waitFor();
     assert.equal(await heading.getByRole('heading', { name: '내 추천작', exact: true }).locator('svg').count(), 1);
-    assert.equal(await manage.locator('svg circle').count(), 1);
-    assert.equal(await manage.textContent(), '관리');
+    assert.equal(await manage.locator('svg path').getAttribute('d'), 'M9 5l7 7-7 7');
+    assert.equal(await manage.textContent(), '내 컬렉션');
     for (const width of [320, 390, 435]) {
       await page.setViewportSize({ width, height: 844 });
       assert.ok(await heading.evaluate(el => {

@@ -1,3 +1,4 @@
+import { lowRatingRecommendation } from '../config/collectionTastePolicy.mjs';
 import 'server-only';
 import { getMatchDatabase } from './database';
 import { normalizeRecommendationComment } from '../config/recommendationPolicy.mjs';
@@ -7,10 +8,10 @@ import { writeRecommendationComment } from './recommendationCommentStore';
  * the full list from an old result-page snapshot or delete independent likes. */
 export async function editProfileRecommendation(input: {
   publicProfileId: string; anonymousId: string; canonicalWebtoonId: string;
-  action: 'add' | 'comment' | 'remove'; recommendationComment?: string | null;
+  action: 'add' | 'comment' | 'remove'; recommendationComment?: string | null; lowRatingConfirmed?: number;
 }) {
-  const comment = input.action !== 'remove' ? normalizeRecommendationComment(input.recommendationComment) : undefined;
-  if (input.action !== 'remove' && comment === undefined) throw Error('INVALID_RECOMMENDATION_COMMENT');
+  let comment = input.action !== 'remove' ? normalizeRecommendationComment(input.recommendationComment) : undefined;
+  if (input.action === 'comment' && comment === undefined) throw Error('INVALID_RECOMMENDATION_COMMENT');
   return getMatchDatabase().begin(async sql => {
     const profiles = await sql<{ profile_id: string }[]>`
       select p.profile_id::text from public.match_profiles p
@@ -21,6 +22,15 @@ export async function editProfileRecommendation(input: {
     const profileId = profiles[0]?.profile_id;
     if (!profileId) throw Error('RESULT_OWNER_MISMATCH');
     if (input.action === 'add') {
+      const library = await sql`select rating from public.match_library_entries where profile_id=${profileId}::uuid and canonical_webtoon_id=${input.canonicalWebtoonId}`;
+      if (!library.length) throw Error('LIBRARY_ENTRY_REQUIRED');
+      const rating = library[0].rating == null ? null : Number(library[0].rating);
+      if (lowRatingRecommendation(rating) && input.lowRatingConfirmed !== rating) throw Error('LOW_RATING_CONFIRMATION_REQUIRED');
+      if (comment === undefined) {
+        const reviews = await sql<{body:string}[]>`select body from public.match_recommendation_comments
+          where author_profile_id=${profileId}::uuid and canonical_webtoon_id=${input.canonicalWebtoonId} and deleted_at is null`;
+        comment = reviews[0]?.body ?? null;
+      }
       const current = await sql<{ canonical_webtoon_id: string; sort_order: number }[]>`
         select canonical_webtoon_id,sort_order from public.match_profile_recommendations
         where profile_id=${profileId}::uuid order by sort_order
@@ -28,7 +38,7 @@ export async function editProfileRecommendation(input: {
       if (current.some(item => item.canonical_webtoon_id === input.canonicalWebtoonId)) throw Error('RECOMMENDATION_ALREADY_EXISTS');
       if (current.length >= 10) throw Error('RECOMMENDATION_LIMIT_REACHED');
       const available = await sql<{ recommendation_registration_blocked: boolean }[]>`
-        select * from public.lock_recommendation_catalog(${[input.canonicalWebtoonId]}::text[])
+        select * from public.lock_personal_recommendation_catalog(${[input.canonicalWebtoonId]}::text[])
       `;
       if (available.length !== 1) throw Error('WEBTOON_NOT_AVAILABLE');
       if (available[0].recommendation_registration_blocked) throw Error('RECOMMENDATION_AGE_VERIFICATION_REQUIRED');

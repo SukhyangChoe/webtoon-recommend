@@ -192,10 +192,10 @@ const { chromium } = require("playwright");
     assert.equal(await page.locator(".wm-taste-tiles strong").allTextContents().then((items) => items.join(",")), "회귀,반전,주도권 역전");
     await page.locator(".wm-personal-carousel").waitFor();
     assert.equal(await page.getByRole('heading', { name: '내 추천작', exact: true }).locator('svg[aria-hidden="true"]').count(), 1, 'recommendation heading uses an accessible decorative book icon');
-    const manageRecommendations = page.getByRole('link', { name: '내 추천작 관리', exact: true });
-    assert.equal(await manageRecommendations.getAttribute('href'), '/match/result/ui-owner/recommendations');
-    assert.equal(await manageRecommendations.locator('svg circle').count(), 1, 'management uses a settings icon');
-    assert.equal(await manageRecommendations.textContent(), '관리', 'no text arrow remains after the management label');
+    const manageRecommendations = page.getByRole('link', { name: '내 컬렉션', exact: true });
+    assert.equal(await manageRecommendations.getAttribute('href'), '/match/result/ui-owner/library');
+    assert.equal(await manageRecommendations.locator('svg path').getAttribute('d'), 'M9 5l7 7-7 7', 'collection entry uses one chevron');
+    assert.equal(await manageRecommendations.textContent(), '내 컬렉션', 'one collection link replaces duplicate management actions');
     assert.equal(await page.locator(".wm-carousel-controls button").count(), 0, 'personal carousel uses swipe instead of arrow buttons');
     const personalTrack = page.locator('.wm-personal-carousel ol');
     const personalBar = page.locator('.wm-personal-scrollbar');
@@ -261,7 +261,7 @@ const { chromium } = require("playwright");
         return style.paddingLeft==='0px'&&style.paddingRight==='0px'&&containerStyle.paddingLeft==='12px'&&containerStyle.paddingRight==='12px'&&el.scrollWidth<=el.clientWidth+1;
       })), 'personal recommendation reasons share the same inset without horizontal overflow');
       assert.equal(await page.locator('.wm-result-screen').evaluate(el => getComputedStyle(el).fontSize), '16px');
-      assert.equal(await page.locator('.wm-taste-tiles strong').first().evaluate(el => getComputedStyle(el).fontSize), '16px');
+      assert.equal(await page.locator('.wm-taste-tiles strong').first().evaluate(el => getComputedStyle(el).fontSize), '18px');
       assert.ok(await page.locator('.wm-top-genres .match-top-stars i').evaluateAll(items => items.every(el => getComputedStyle(el).fontSize === '14px')), 'top-three stars are larger than the previous 9px');
     }
     for(const count of [1,0]){

@@ -11,13 +11,13 @@ type Context = { params: Promise<{ profilePublicId: string; canonicalWebtoonId: 
 async function mutate(request: Request, context: Context, action: 'add' | 'comment' | 'remove') {
   try {
     const { profilePublicId, canonicalWebtoonId } = await context.params;
-    const body = await readMatchJson(request) as { anonymousId?: string; recommendationComment?: string | null };
+    const body = await readMatchJson(request) as { anonymousId?: string; recommendationComment?: string | null; lowRatingConfirmed?: number };
     if (!body || !body.anonymousId || !isAnonymousId(body.anonymousId) || !/^[\w-]{1,100}$/.test(canonicalWebtoonId)
-      || action !== 'remove' && typeof body.recommendationComment !== 'string' && body.recommendationComment !== null) {
+      || action !== 'remove' && !(action === 'add' && body.recommendationComment === undefined) && typeof body.recommendationComment !== 'string' && body.recommendationComment !== null) {
       return matchJson(request, { error: 'INVALID_REQUEST_BODY' }, { status: 400 });
     }
     const changed = await editProfileRecommendation({ publicProfileId: profilePublicId, anonymousId: body.anonymousId,
-      canonicalWebtoonId, action, recommendationComment: body.recommendationComment });
+      canonicalWebtoonId, action, recommendationComment: body.recommendationComment, lowRatingConfirmed: body.lowRatingConfirmed });
     if (action !== 'comment') await refreshCompatibilityForProfile(changed.profileId);
     return matchJson(request, { items: await getProfileRecommendations(profilePublicId, body.anonymousId) },
       { headers: { 'Cache-Control': 'private, no-store' } });

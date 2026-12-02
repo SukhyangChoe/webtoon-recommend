@@ -1,0 +1,149 @@
+'use client';
+
+import { useEffect, useRef, useState } from 'react';
+import type { LibraryItem } from './PersonalLibrary';
+import { WorkCover } from './RecommendationWork';
+import { MatchIcon } from './MatchIcon';
+import { ScrollingWorkTitle } from './ScrollingWorkTitle';
+import { recommendationGenreLabel } from '../config/recommendationPresentation.mjs';
+import { LIBRARY_STATUSES } from '../config/libraryPolicy.mjs';
+import { collectionShelfFrames } from '../config/collectionShelf.mjs';
+
+export function CollectionShelf({ items, onEdit, onRemove, disabled, onAdd, initialSelectedId }: {
+  items: LibraryItem[]; onEdit: (item: LibraryItem, trigger: HTMLElement) => void;
+  onRemove: (item: LibraryItem) => void; disabled: boolean; onAdd: () => void; initialSelectedId?: string;
+}) {
+  const [selectedId, setSelectedId] = useState<string | null>(initialSelectedId ?? null);
+  const [menu, setMenu] = useState(false);
+  const rail = useRef<HTMLDivElement>(null), menuRef = useRef<HTMLDivElement>(null);
+  const selectedRef = useRef<string | null>(initialSelectedId ?? null);
+  const latest = useRef(items);
+  useEffect(() => { latest.current = items; }, [items]);
+  const signature = items.map(item => item.canonicalWebtoonId).join('|');
+  const physical = items.length > 1 ? [...items, ...items, ...items] : items;
+  const selected = items.find(item => item.canonicalWebtoonId === selectedId) ?? items[0];
+
+  useEffect(() => {
+    if (!menu) return;
+    const outside = (event: PointerEvent) => { if (!menuRef.current?.contains(event.target as Node)) setMenu(false); };
+    const escape = (event: KeyboardEvent) => { if (event.key === 'Escape') { setMenu(false); menuRef.current?.querySelector('button')?.focus(); } };
+    document.addEventListener('pointerdown', outside); document.addEventListener('keydown', escape);
+    return () => { document.removeEventListener('pointerdown', outside); document.removeEventListener('keydown', escape); };
+  }, [menu]);
+
+  useEffect(() => {
+    const stage = rail.current, count = latest.current.length;
+    if (!stage || !count) return;
+    const slots = Array.from(stage.children) as HTMLElement[];
+    let frame = 0, timer: ReturnType<typeof setTimeout> | undefined, restoreFrame = 0;
+    let step = 52, width = 210, suppressUntil = 0, keyboardNavigation = false;
+    let gesture: { id: number; x: number; y: number; left: number; lastX: number; at: number; velocity: number; dragging: boolean } | null = null;
+    const behavior = () => matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' as const : 'smooth' as const;
+    const paint = () => {
+      const raw = stage.scrollLeft / step;
+      const frames = collectionShelfFrames(slots.length, raw, width, step);
+      frames.forEach((value, index) => {
+        const slot = slots[index], button = slot.firstElementChild as HTMLButtonElement;
+        button.style.transform = `translateX(calc(-50% + ${value.x}px)) translateY(${value.y}px) rotate(${value.rotation}deg) scale(${value.scale})`;
+        slot.style.zIndex = String(20 + index);
+        button.style.opacity = value.visible ? '1' : '0';
+        button.style.pointerEvents = value.visible ? '' : 'none';
+        const current = index === Math.round(raw);
+        button.tabIndex = current ? 0 : -1;
+        button.setAttribute('aria-current', String(current));
+        button.setAttribute('aria-hidden', String(!value.visible));
+      });
+      const id = latest.current[((Math.round(raw) % count) + count) % count]?.canonicalWebtoonId;
+      if (id && id !== selectedRef.current) { selectedRef.current = id; setSelectedId(id); setMenu(false); }
+    };
+    const jump = (left: number) => {
+      cancelAnimationFrame(restoreFrame);
+      stage.style.scrollSnapType = 'none'; stage.scrollLeft = left; paint();
+      restoreFrame = requestAnimationFrame(() => { stage.style.scrollSnapType = ''; });
+    };
+    const settle = () => {
+      if (gesture?.dragging || count < 2) return;
+      const raw = stage.scrollLeft / step, index = Math.round(raw);
+      if (Math.abs(raw - index) > .06) return;
+      if (index < count) jump((index + count) * step);
+      else if (index >= 2 * count) jump((index - count) * step);
+      if (keyboardNavigation) { keyboardNavigation = false; (slots[Math.round(stage.scrollLeft / step)]?.firstElementChild as HTMLButtonElement)?.focus({ preventScroll: true }); }
+    };
+    const scroll = () => { cancelAnimationFrame(frame); frame = requestAnimationFrame(paint); clearTimeout(timer); timer = setTimeout(settle, 160); };
+    const resize = () => {
+      const style = getComputedStyle(stage);
+      step = parseFloat(style.getPropertyValue('--collection-step')) || 52;
+      width = parseFloat(style.getPropertyValue('--collection-cover')) || 210;
+      const index = Math.max(0, latest.current.findIndex(item => item.canonicalWebtoonId === selectedRef.current));
+      jump(((count > 1 ? count : 0) + index) * step);
+    };
+    const down = (event: PointerEvent) => {
+      if (!event.isPrimary || event.button !== 0 || count < 2) return;
+      gesture = { id: event.pointerId, x: event.clientX, y: event.clientY, left: stage.scrollLeft, lastX: event.clientX, at: performance.now(), velocity: 0, dragging: false };
+    };
+    const move = (event: PointerEvent) => {
+      if (!gesture || gesture.id !== event.pointerId) return;
+      const dx = event.clientX - gesture.x, dy = event.clientY - gesture.y;
+      if (!gesture.dragging) {
+        if (Math.abs(dy) > Math.abs(dx) && Math.abs(dy) > 10) { gesture = null; return; }
+        if (Math.abs(dx) < 7) return;
+        gesture.dragging = true; stage.classList.add('is-dragging'); stage.setPointerCapture(event.pointerId);
+      }
+      event.preventDefault();
+      const now = performance.now();
+      gesture.velocity = -(event.clientX - gesture.lastX) * .45 / Math.max(now - gesture.at, 1);
+      gesture.lastX = event.clientX; gesture.at = now;
+      stage.scrollLeft = gesture.left - dx * .45;
+    };
+    const finish = (event: PointerEvent) => {
+      if (!gesture || gesture.id !== event.pointerId) return;
+      const saved = gesture; gesture = null; stage.classList.remove('is-dragging');
+      if (stage.hasPointerCapture(event.pointerId)) stage.releasePointerCapture(event.pointerId);
+      if (saved.dragging) {
+        suppressUntil = performance.now() + 350;
+        const velocity = performance.now() - saved.at < 100 ? saved.velocity : 0;
+        stage.scrollTo({ left: Math.round((stage.scrollLeft + velocity * 34) / step) * step, behavior: behavior() });
+      }
+    };
+    const click = (event: MouseEvent) => {
+      if (performance.now() < suppressUntil) { event.preventDefault(); event.stopPropagation(); return; }
+      const target = (event.target as Element).closest<HTMLButtonElement>('[data-shelf-index]');
+      if (!target) return;
+      const index = Number(target.dataset.shelfIndex);
+      if (index !== Math.round(stage.scrollLeft / step)) {
+        event.preventDefault(); event.stopPropagation(); stage.scrollTo({ left: index * step, behavior: behavior() });
+      }
+    };
+    const key = (event: KeyboardEvent) => {
+      if (count < 2 || !['ArrowLeft', 'ArrowRight'].includes(event.key)) return;
+      event.preventDefault(); keyboardNavigation = true; stage.scrollTo({ left: (Math.round(stage.scrollLeft / step) + (event.key === 'ArrowRight' ? 1 : -1)) * step, behavior: behavior() });
+    };
+    const preventDrag = (event: DragEvent) => event.preventDefault();
+    stage.addEventListener('scroll', scroll, { passive: true }); stage.addEventListener('scrollend', settle);
+    stage.addEventListener('pointerdown', down); stage.addEventListener('pointermove', move, { passive: false });
+    stage.addEventListener('pointerup', finish); stage.addEventListener('pointercancel', finish);
+    stage.addEventListener('click', click, true); stage.addEventListener('keydown', key); stage.addEventListener('dragstart', preventDrag);
+    const observer = new ResizeObserver(resize); observer.observe(stage); resize();
+    return () => {
+      cancelAnimationFrame(frame); cancelAnimationFrame(restoreFrame); clearTimeout(timer); observer.disconnect();
+      stage.removeEventListener('scroll', scroll); stage.removeEventListener('scrollend', settle);
+      stage.removeEventListener('pointerdown', down); stage.removeEventListener('pointermove', move);
+      stage.removeEventListener('pointerup', finish); stage.removeEventListener('pointercancel', finish);
+      stage.removeEventListener('click', click, true); stage.removeEventListener('keydown', key); stage.removeEventListener('dragstart', preventDrag);
+    };
+  }, [signature, initialSelectedId]);
+
+  if (!selected) return <div className="wm-collection-empty"><MatchIcon name="book"/><h2>좋아하는 이야기를 진열해 보세요</h2><p>담은 작품에서 추천한 작품이 여기에 모여요.</p><button type="button" onClick={onAdd}>담은 작품 보기 <MatchIcon name="chevron"/></button></div>;
+  return <>
+    <div ref={rail} className="wm-collection-fan" role="region" aria-label="좌우로 넘기는 추천 작품 진열대" aria-roledescription="캐러셀">
+      {physical.map((item, index) => <div className="wm-collection-slot" key={`${index}-${item.canonicalWebtoonId}`}><button type="button" className={`wm-collection-fan-cover${!item.recommendationComment?.trim() ? ' is-comment-missing' : ''}`} data-shelf-index={index} aria-label={`${item.title} 감상 기록 수정`} onClick={event => onEdit(item, event.currentTarget)}><WorkCover item={item} decorative eager sizes="210px"/></button></div>)}
+    </div>
+    <article className="wm-collection-caption">
+      <div className="wm-collection-caption-heading"><ScrollingWorkTitle as="h2" title={selected.title}/><span className="wm-collection-own-rating">{selected.rating === null ? '별점 미기록' : `★ ${selected.rating.toFixed(1)}`}</span></div>
+      <div className="wm-collection-caption-meta"><span>{recommendationGenreLabel(selected.mainGenre)} · {selected.status ? (LIBRARY_STATUSES as Record<string,string>)[selected.status] : '상태 미기록'}</span><small>{String(items.indexOf(selected) + 1).padStart(2, '0')} / {String(items.length).padStart(2, '0')}</small></div>
+      {selected.recommendationComment?.trim() ? <p className="wm-collection-review">{selected.recommendationComment}{selected.recommendationCommentEdited ? <small>수정됨</small> : null}</p> : <button type="button" className="wm-collection-review-needed" onClick={event => onEdit(selected, event.currentTarget)}><b>!</b> 추천 한마디</button>}
+      <div className="wm-collection-caption-tools"><span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg> 나만의 메모</span><div ref={menuRef} className="wm-collection-caption-menu"><button type="button" aria-label="선택한 작품 관리" aria-expanded={menu} aria-controls="wm-shelf-actions" onClick={() => setMenu(!menu)}><MatchIcon name="more"/></button>{menu ? <div id="wm-shelf-actions"><button type="button" onClick={event => { setMenu(false); onEdit(selected, event.currentTarget); }}><MatchIcon name="edit"/>감상 기록 수정</button><button type="button" disabled={disabled} onClick={() => { setMenu(false); onRemove(selected); }}><MatchIcon name="close"/>진열대에서 빼기</button></div> : null}</div></div>
+      <div className="wm-collection-memo">{selected.privateMemoTitle?<strong>{selected.privateMemoTitle}</strong>:null}<p>{selected.privateMemo}</p></div>
+    </article>
+  </>;
+}

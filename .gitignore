@@ -21,6 +21,8 @@
 /.private-backups/
 /.private-daily-recommendations/
 /out/
+/output/pdf/
+/outputs/
 
 # production
 /build
