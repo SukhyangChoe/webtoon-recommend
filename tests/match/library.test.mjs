@@ -1,4 +1,5 @@
 import * as collectionTastePolicy from '../../src/features/match/config/collectionTastePolicy.mjs';
+import * as libraryHighlights from '../../src/features/match/config/libraryHighlights.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -8,13 +9,13 @@ import {normalizeLibraryRecord} from '../../src/features/match/config/libraryPol
 import {normalizeRecommendationComment} from '../../src/features/match/config/recommendationPolicy.mjs';
 import {safeWorkCoverUrl} from '../../src/features/match/config/recommendationPresentation.mjs';
 const require=createRequire(import.meta.url),ts=require('typescript');
-function load(file,deps){const compiledModule={exports:{}};vm.runInNewContext(ts.transpileModule(fs.readFileSync(new URL(file,import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,{module:compiledModule,exports:compiledModule.exports,Error,Map,Set,URL,require:name=>name==='server-only'?{}:name==='../config/collectionTastePolicy.mjs'?collectionTastePolicy:deps[name]??require(name)});return compiledModule.exports;}
+function load(file,deps){const compiledModule={exports:{}};vm.runInNewContext(ts.transpileModule(fs.readFileSync(new URL(file,import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,{module:compiledModule,exports:compiledModule.exports,Error,Map,Set,URL,require:name=>name==='server-only'?{}:name==='../config/collectionTastePolicy.mjs'?collectionTastePolicy:name==='../config/libraryHighlights.mjs'?libraryHighlights:deps[name]??require(name)});return compiledModule.exports;}
 function fixture({isOwner=true,inLibrary=true,rating=4.5}={}){
  const queries=[],comments=[],state={record:null,review:'이전 후기',recommended:true};
  const sql=async(parts,...values)=>{
   const query=parts.join('?');queries.push({query,values});
   if(query.includes('for update of p'))return isOwner?[{profile_id:'owner'}]:[];
-  if(query.includes('from public.match_library_entries')&&query.includes('left join'))return [{canonical_webtoon_id:'work',title:'작품',platform:'네이버웹툰',main_genre:'murim',rating:'4.5',reading_status:'reading',private_memo:'나만의 비밀',private_memo_title:'비공개 제목',body:state.review,recommended:state.recommended,enjoyment:{art:1},impressions:{pace:5},highlights:['성장 과정']}];
+  if(query.includes('from public.match_library_entries')&&query.includes('left join'))return [{canonical_webtoon_id:'work',title:'작품',platform:'네이버웹툰',main_genre:'murim',highlight_recommendation:{tagScores:{growth:5,action_catharsis:4}},rating:'4.5',reading_status:'reading',private_memo:'나만의 비밀',private_memo_title:'비공개 제목',body:state.review,recommended:state.recommended,enjoyment:{art:1},impressions:{pace:5},highlights:['성장 과정']}];
   if(query.includes('select rating from public.match_library_entries'))return inLibrary?[{rating}]:[];
   if(query.includes('select l.rating,exists'))return inLibrary?[{rating,recommended:state.recommended}]:[];
   if(query.includes('select body from'))return [{body:state.review}];
@@ -35,16 +36,16 @@ test('reader rating is optional, in half stars, independent of optional enjoymen
  const record=normalizeLibraryRecord({rating:5,enjoyment:{art:1,story:2},impressions:{pace:5},status:'caught_up',episode:42});
  assert.equal(record.rating,5);assert.equal(record.enjoyment.art,1);assert.equal(record.impressions.pace,5);
  for(const rating of [0,6,4.25,'4',NaN,Infinity])assert.throws(()=>normalizeLibraryRecord({rating}),/INVALID_LIBRARY_RECORD/);
- for(const input of [{episode:-1},{episode:1.5},{status:'fake'},{enjoyment:{quality:5}},{impressions:{pace:6}},{highlights:['fake']},{privateMemo:'x'.repeat(1001)},{privateMemoTitle:'x'.repeat(61)},{privateMemoTitle:7}])assert.throws(()=>normalizeLibraryRecord(input));
+ for(const input of [{episode:-1},{episode:1.5},{status:'fake'},{enjoyment:{quality:5}},{impressions:{pace:6}},{highlights:['fake']},{drawbacks:['fake']},{drawbacks:'작화'},{privateMemo:'x'.repeat(1001)},{privateMemoTitle:'x'.repeat(61)},{privateMemoTitle:7}])assert.throws(()=>normalizeLibraryRecord(input));
 });
 test('library reads authenticate ownership before selecting any private notes',async()=>{
  const denied=fixture({isOwner:false});await assert.rejects(()=>denied.store.getLibrary('p','wrong'),/RESULT_OWNER_MISMATCH/);assert.equal(denied.queries.length,1);
- const {store}=fixture();const [item]=await store.getLibrary('p','owner');assert.equal(item.rating,4.5);assert.equal(item.privateMemo,'나만의 비밀');assert.equal(item.privateMemoTitle,'비공개 제목');assert.equal(item.recommendationComment,'이전 후기');
+ const {store}=fixture();const [item]=await store.getLibrary('p','owner');assert.equal(item.rating,4.5);assert.equal(item.privateMemo,'나만의 비밀');assert.equal(item.privateMemoTitle,'비공개 제목');assert.equal(item.recommendationComment,'이전 후기');assert.deepEqual([...item.highlightOptions],['성장 과정','전투 연출','작화']);assert.equal(Object.hasOwn(item,'highlight_recommendation'),false);assert.equal(Object.hasOwn(item,'recommendationVector'),false);
 });
 test('library saves share the canonical public review and never send private memo into recommendation comments',async()=>{
  const {store,comments,queries}=fixture();await store.saveLibrary({...input,record:{rating:4,privateMemo:'누구에게도 공개하지 않을 메모',privateMemoTitle:'비공개 제목',enjoyment:{story:1}},recommendationComment:'공개 후기'});
  assert.equal(comments.length,1);assert.deepEqual(comments[0],['owner','work','공개 후기']);
- const mirror=queries.find(x=>x.query.includes('update public.match_profile_recommendations'));assert.ok(mirror);assert.ok(!mirror.values.includes('누구에게도 공개하지 않을 메모'));assert.ok(!mirror.values.includes('비공개 제목'));const saved=queries.find(x=>x.query.includes('insert into public.match_library_entries'));assert.ok(saved.values.includes('비공개 제목'));assert.ok(saved.query.includes('case when'));assert.equal(saved.values.at(-1),true);
+ const mirror=queries.find(x=>x.query.includes('update public.match_profile_recommendations'));assert.ok(mirror);assert.ok(!mirror.values.includes('누구에게도 공개하지 않을 메모'));assert.ok(!mirror.values.includes('비공개 제목'));const saved=queries.find(x=>x.query.includes('insert into public.match_library_entries'));assert.ok(saved.values.includes('비공개 제목'));assert.ok(saved.query.includes('case when'));assert.equal(saved.values.at(-2),true);assert.equal(saved.values.at(-1),false,'older clients do not clear separately recorded drawbacks');
  assert.ok(queries.every(x=>!x.query.includes('update public.webtoons')),'reader impressions never overwrite catalog vectors');
 });
 test('single-work recommendation registration rejects works outside library, including old clients',async()=>{
@@ -100,4 +101,15 @@ test('lowering an existing recommendation requires confirmation; explicitly remo
  await h.store.saveLibrary({...save,lowRatingConfirmed:2.5});
  const removed=await h.store.saveLibrary({...save,removeRecommendation:true});
  assert.equal(removed.recommendationRemoved,true);assert.equal(h.state.recommended,false);
+});
+
+test('positive and negative feedback remain independent when rating changes and are stored privately',async()=>{
+ const record=normalizeLibraryRecord({rating:1,highlights:['성장 과정'],drawbacks:['작화','작화']});
+ assert.deepEqual(record.highlights,['성장 과정']);assert.deepEqual(record.drawbacks,['작화']);
+ assert.deepEqual(normalizeLibraryRecord({...record,rating:5}).drawbacks,['작화'],'rating never changes the meaning of recorded impressions');
+ const {store,queries}=fixture({rating:1});await store.saveLibrary({...input,record,recommendationComment:'공개 후기'});
+ const saved=queries.find(x=>x.query.includes('insert into public.match_library_entries'));
+ assert.ok(saved.values.includes('["성장 과정"]'));assert.ok(saved.values.includes('["작화"]'));assert.equal(saved.values.at(-1),true);
+ const mirror=queries.find(x=>x.query.includes('update public.match_profile_recommendations'));
+ assert.ok(!mirror.values.includes('["작화"]'),'negative impressions are not injected into public reviews');
 });

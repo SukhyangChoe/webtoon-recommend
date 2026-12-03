@@ -26,9 +26,12 @@ export function normalizeLibraryRecord(input) {
     }
     return output;
   }
-  const highlights=input.highlights??[];
-  if(!Array.isArray(highlights)||highlights.length>8||highlights.some(x=>!LIBRARY_HIGHLIGHTS.includes(x)))invalid();
+  function points(value){
+    const values=value??[];
+    if(!Array.isArray(values)||values.length>8||values.some(x=>!LIBRARY_HIGHLIGHTS.includes(x)))invalid();
+    return [...new Set(values)];
+  }
   // The total rating is explicitly independent of these optional gauges.
   return {status,rating,episode,privateMemo:privateMemo.normalize('NFC').trim(),privateMemoTitle:privateMemoTitle.normalize('NFC').trim(),
-    enjoyment:axes(input.enjoyment,LIBRARY_ENJOYMENT_AXES),impressions:axes(input.impressions,LIBRARY_IMPRESSION_AXES),highlights:[...new Set(highlights)]};
+    enjoyment:axes(input.enjoyment,LIBRARY_ENJOYMENT_AXES),impressions:axes(input.impressions,LIBRARY_IMPRESSION_AXES),highlights:points(input.highlights),drawbacks:points(input.drawbacks)};
 }

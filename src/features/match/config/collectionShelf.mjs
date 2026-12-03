@@ -1,6 +1,20 @@
 const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
 const smooth = value => value * value * (3 - 2 * value);
 
+export function collectionShelfReleaseTarget(left, velocity, step) {
+  return Math.round((left + clamp(velocity * 90, -step, step)) / step) * step;
+}
+
+// Critically damped motion keeps the release velocity, then slows into a card.
+export function collectionShelfSpring(start, target, velocity, elapsed) {
+  const omega = .018, distance = start - target;
+  const initialVelocity = clamp(velocity, -1.2, 1.2);
+  const coefficient = initialVelocity + omega * distance, decay = Math.exp(-omega * elapsed);
+  const position = target + (distance + coefficient * elapsed) * decay;
+  const speed = (initialVelocity - omega * coefficient * elapsed) * decay;
+  return { position, done: elapsed >= 650 || Math.abs(position - target) < .15 && Math.abs(speed) < .01 };
+}
+
 /** Continuous fan geometry: changing focus never changes the cards' stacking order. */
 export function collectionShelfFrames(count, position, width, step) {
   if (!count) return [];
@@ -16,6 +30,6 @@ export function collectionShelfFrames(count, position, width, step) {
     const inward = delta < 0 ? width * .17 * Math.min(-delta, 2) : -width * .17 * Math.min(Math.max(delta - 1, 0), 1);
     const rawRotation = angle * 180 / Math.PI * (1 - value), knee = .255 * 180 / Math.PI * .5;
     const rotation = delta > 1 ? knee + (16 - knee) * (1 - Math.exp(-(rawRotation - knee) / (16 - knee))) : rawRotation;
-    return { x: x[i] + inward - delta * step, y: 160 * (1 - Math.cos(angle)) - 60 + 20 * value, scale: scale[i], rotation, visible: Math.abs(delta) <= 2.7 };
+    return { x: x[i] + inward - delta * step, y: 160 * (1 - Math.cos(angle)) - 60 + 20 * value, scale: scale[i], rotation, opacity: .65 + .35 * value, visible: Math.abs(delta) <= 2.7 };
   });
 }

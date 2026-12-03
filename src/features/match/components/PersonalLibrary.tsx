@@ -21,10 +21,10 @@ import { recommendationReturnPath, recommendationReturnLabel } from '../config/r
 import { workDetailHref } from '../config/workDetailPresentation.mjs';
 import { LIBRARY_STATUSES } from '../config/libraryPolicy.mjs';
 
-export type LibraryItem=RecommendationWorkItem & {platform?:string;status:string|null;rating:number|null;episode:number|null;privateMemo:string;privateMemoTitle?:string;enjoyment:Record<string,number>;impressions:Record<string,number>;highlights:string[];recommended:boolean};
+export type LibraryItem=RecommendationWorkItem & {platform?:string;status:string|null;rating:number|null;episode:number|null;privateMemo:string;privateMemoTitle?:string;enjoyment:Record<string,number>;impressions:Record<string,number>;highlights:string[];drawbacks?:string[];highlightOptions?:string[];recommended:boolean};
 const identity=()=>ensureAnonymousId({cookieText:document.cookie,storage:window.localStorage}).anonymousId;
 const label=(labels:Record<string,string>,key:string|null)=>key?labels[key]??'상태 미기록':'상태 미기록';
-const newRecord=(item:RecommendationWorkItem):LibraryItem=>({...item,status:'reading',rating:null,episode:null,privateMemo:'',privateMemoTitle:'',enjoyment:{},impressions:{},highlights:[],recommended:false});
+const newRecord=(item:RecommendationWorkItem):LibraryItem=>({...item,status:'reading',rating:null,episode:null,privateMemo:'',privateMemoTitle:'',enjoyment:{},impressions:{},highlights:[],drawbacks:[],recommended:false});
 function errorMessage(code:string){return ({RESULT_OWNER_MISMATCH:'내 컬렉션만 관리할 수 있어요.',OWNER_AUTH_REQUIRED:'내 결과를 만든 브라우저에서 열어주세요.',LIBRARY_ENTRY_REQUIRED:'먼저 내 컬렉션에 담아주세요.',RECOMMENDATION_LIMIT_REACHED:'추천작은 최대 10편까지 등록할 수 있어요.',RECOMMENDATION_ALREADY_EXISTS:'이미 추천작에 등록되어 있어요.',LOW_RATING_CONFIRMATION_REQUIRED:'별점이 변경됐어요. 작품 기록을 다시 열어 추천 여부를 확인해 주세요.',WEBTOON_NOT_AVAILABLE:'지금은 이 작품을 등록할 수 없어요.'} as Record<string,string>)[code]??'저장하지 못했어요. 다시 시도해 주세요.';}
 const readingOptions=[['all','전체'],['reading','읽는 중'],['finished','다 봄'],['paused','쉬는 중'],['dropped','중단'],['unrecorded','상태 미기록']];
 const matchesStatus=(item:LibraryItem,filter:string)=>filter==='all'||filter==='finished'&&['completed','caught_up'].includes(item.status??'')||filter==='unrecorded'&&item.status===null||item.status===filter;

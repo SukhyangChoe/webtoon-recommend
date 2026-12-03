@@ -45,6 +45,13 @@ const unratedBarWidth=await rating.evaluate(el=>el.getBoundingClientRect().width
 assert.equal(await rating.getAttribute('aria-valuetext'),'미기록');assert.equal(await dialog.getByRole('button',{name:'별점 지우기',exact:true}).count(),0);
 await rating.press('Enter');assert.equal(await rating.getAttribute('aria-valuetext'),'3.0점');assert.equal(await rating.evaluate(el=>el.getBoundingClientRect().width),unratedBarWidth,'recording a rating does not shorten the rail');assert.equal(await dialog.locator('.wm-record-rating-heading').getByRole('button',{name:'별점 지우기',exact:true}).count(),1,'rating reset stays in the existing heading row');
 await rating.press('Home');assert.equal(await rating.getAttribute('aria-valuetext'),'0.5점');
+let negative=dialog.getByRole('group',{name:'특히 안 좋았던 점',exact:true});await negative.waitFor();
+assert.equal(await negative.getByRole('button').first().getAttribute('aria-pressed'),'false','positive choices are not silently flipped into negative ones');
+await negative.getByRole('button').first().click();assert.equal(await negative.getByRole('button').first().getAttribute('aria-pressed'),'true');
+await page.waitForFunction(()=>getComputedStyle(document.querySelector('.wm-record-highlights.is-negative button[aria-pressed=true]')).backgroundColor==='rgb(251, 232, 237)');
+await dialog.locator('.wm-record-highlights').scrollIntoViewIfNeeded();await page.screenshot({path:path.join(out,'negative-points-390.png')});
+await rating.press('End');assert.equal(await dialog.getByRole('group',{name:'특히 좋았던 점',exact:true}).getByRole('button').first().getAttribute('aria-pressed'),'true','returning to a high rating restores positive choices');
+await rating.press('Home');assert.equal(await negative.getByRole('button').first().getAttribute('aria-pressed'),'true','negative draft survives a rating round trip');
 await rating.press('End');await rating.press('ArrowLeft');assert.equal(await rating.getAttribute('aria-valuetext'),'4.5점','half-step rating remains independent from detail gauges');
 await dialog.getByRole('button',{name:'다 봄',exact:true}).click();await dialog.getByRole('button',{name:'최신화까지',exact:true}).click();
 await dialog.getByLabel('작품 후기',{exact:true}).fill('수련과 동료들의 이야기가 좋아요');
@@ -80,7 +87,7 @@ await dialog.getByRole('button',{name:'닫기',exact:true}).click();const discar
 assert.ok(await discard.evaluate(el=>{const r=el.getBoundingClientRect(),b=el.closest('.wm-collection-record-body').getBoundingClientRect();return r.top>=b.top-1&&r.bottom<=b.bottom+1;}),'discard confirmation is revealed inside the body');
 await discard.getByRole('button',{name:'계속 작성',exact:true}).click();assert.equal(await dialog.getByLabel('작품 후기',{exact:true}).inputValue(),'수련과 동료들의 이야기가 좋아요');
 await dialog.getByRole('button',{name:'내 컬렉션에 담기',exact:true}).click();await dialog.waitFor({state:'detached'});
-assert.equal(books.get(works[0].canonicalWebtoonId).episode,42);assert.equal(books.get(works[0].canonicalWebtoonId).highlights.length,1);assert.equal(books.get(works[0].canonicalWebtoonId).rating,4.5);assert.equal(books.get(works[0].canonicalWebtoonId).privateMemo,'나만의 비공개 메모');assert.equal(books.get(works[0].canonicalWebtoonId).privateMemoTitle,'다시 읽고 싶은 장면');assert.equal(books.get(works[0].canonicalWebtoonId).status,'caught_up');assert.ok(selected.has(works[0].canonicalWebtoonId));
+assert.equal(books.get(works[0].canonicalWebtoonId).episode,42);assert.equal(books.get(works[0].canonicalWebtoonId).highlights.length,1);assert.equal(books.get(works[0].canonicalWebtoonId).drawbacks.length,1);assert.equal(books.get(works[0].canonicalWebtoonId).rating,4.5);assert.equal(books.get(works[0].canonicalWebtoonId).privateMemo,'나만의 비공개 메모');assert.equal(books.get(works[0].canonicalWebtoonId).privateMemoTitle,'다시 읽고 싶은 장면');assert.equal(books.get(works[0].canonicalWebtoonId).status,'caught_up');assert.ok(selected.has(works[0].canonicalWebtoonId));
 assert.equal(writes.at(-1).body.record,undefined,'recommendation API never receives private memo');assert.equal(writes.at(-1).body.recommendationComment,undefined,'recommendation uses the newly saved shared review');
 await page.getByRole('button',{name:'일타강사 백사부 감상 기록 수정',exact:true}).click();dialog=page.getByRole('dialog',{name:'나의 기록',exact:true});
 assert.equal(await dialog.getByLabel('작품 후기',{exact:true}).inputValue(),'수련과 동료들의 이야기가 좋아요');assert.equal(await dialog.getByLabel('나만의 메모',{exact:true}).inputValue(),'나만의 비공개 메모');assert.equal(await dialog.getByLabel('메모 제목',{exact:true}).inputValue(),'다시 읽고 싶은 장면');

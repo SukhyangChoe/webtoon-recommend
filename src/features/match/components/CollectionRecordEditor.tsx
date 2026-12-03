@@ -12,6 +12,7 @@ import { WorkDetailLink } from './WorkDetailLink';
 import { ensureAnonymousId } from '../storage/anonymousIdentity.mjs';
 import { recommendationGenreLabel } from '../config/recommendationPresentation.mjs';
 import { LIBRARY_ENJOYMENT_AXES, LIBRARY_HIGHLIGHTS, LIBRARY_IMPRESSION_AXES } from '../config/libraryPolicy.mjs';
+import { visibleLibraryHighlights } from '../config/libraryHighlights.mjs';
 import { RECOMMENDATION_COMMENT_MAX_LENGTH } from '../config/recommendationPolicy.mjs';
 
 const statuses = [['reading', '읽는 중'], ['finished', '다 봄'], ['paused', '잠시 쉼'], ['dropped', '중단']] as const;
@@ -28,6 +29,7 @@ export function CollectionRecordEditor({ item, existing, endpoint, returnTo, pub
   const [record, setRecord] = useState(restoredDraft?.record ?? item);
   const [memoOpen, setMemoOpen] = useState(restoredDraft?.memoOpen ?? Boolean(item.privateMemo || item.privateMemoTitle));
   const [detailsOpen, setDetailsOpen] = useState(restoredDraft?.detailsOpen ?? false);
+  const [allHighlights, setAllHighlights] = useState(false);
   const bodyRef = useRef<HTMLDivElement>(null);
   const memoPanel = useRef<HTMLElement>(null), memoTitle = useRef<HTMLInputElement>(null);
   const focusMemo = useRef(false);
@@ -62,6 +64,10 @@ export function CollectionRecordEditor({ item, existing, endpoint, returnTo, pub
   const finished = record.status === 'completed' || record.status === 'caught_up';
   const limitReached = recommendationCount >= 10 && !item.recommended && !record.recommended;
   const ratingFill = record.rating === null ? 0 : (record.rating - .5) / 4.5 * 100;
+  const negativePoints = lowRatingRecommendation(record.rating);
+  const pointsField = negativePoints ? 'drawbacks' : 'highlights';
+  const selectedPoints = record[pointsField] ?? [];
+  const highlightOptions = visibleLibraryHighlights(item.highlightOptions, selectedPoints, allHighlights);
 
   function close() {
     if (busy) return;
@@ -141,9 +147,10 @@ export function CollectionRecordEditor({ item, existing, endpoint, returnTo, pub
             <h3>느껴진 작품의 특징</h3><p>좋고 나쁨과는 별개인 내 인상이에요.</p>{Object.entries(LIBRARY_IMPRESSION_AXES).map(([key, text]) => <LibraryGauge key={key} id={`wm-impression-${key}`} label={text} value={record.impressions[key]} onChange={value => gauge('impressions', key, value)} endpoints={key === 'pace' ? ['느린 편', '빠른 편'] : ['사건 중심', '관계 중심']}/>)}
           </div>
           </div>
-          <div className="wm-collection-record-field wm-record-highlights">
-            <div className="wm-collection-field-heading"><span id="wm-library-highlights-title">특히 좋았던 점</span><small>선택</small></div>
-            <div className="wm-shelf-tags" role="group" aria-labelledby="wm-library-highlights-title">{LIBRARY_HIGHLIGHTS.map(text => <button key={text} type="button" aria-pressed={record.highlights.includes(text)} onClick={() => setRecord({ ...record, highlights: record.highlights.includes(text) ? record.highlights.filter(value => value !== text) : [...record.highlights, text] })}>{text}</button>)}</div>
+          <div className={`wm-collection-record-field wm-record-highlights${negativePoints ? ' is-negative' : ''}`}>
+            <div className="wm-collection-field-heading"><span id="wm-library-highlights-title">{negativePoints ? '특히 안 좋았던 점' : '특히 좋았던 점'}</span><small>선택</small></div>
+            <div className="wm-shelf-tags" role="group" aria-labelledby="wm-library-highlights-title">{highlightOptions.map(text => <button key={text} type="button" aria-pressed={selectedPoints.includes(text)} onClick={() => setRecord(previous => { const values=previous[pointsField]??[]; return { ...previous, [pointsField]: values.includes(text) ? values.filter(value => value !== text) : [...values, text] }; })}>{text}</button>)}</div>
+            {!allHighlights && highlightOptions.length < LIBRARY_HIGHLIGHTS.length ? <button type="button" className="wm-record-highlight-more" onClick={() => setAllHighlights(true)}>다른 항목도 보기 <MatchIcon name="plus"/></button> : null}
           </div>
           <div className="wm-collection-record-field wm-record-review-card">
             <div className="wm-collection-field-heading"><label htmlFor="wm-library-review">작품 후기</label><span className="wm-record-review-public">공개</span></div>

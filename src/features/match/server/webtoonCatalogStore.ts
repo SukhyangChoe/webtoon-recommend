@@ -4,6 +4,7 @@ import "server-only";
 import { normalizeRecommendationComment } from "../config/recommendationPolicy.mjs";
 import { safeWorkCoverUrl } from "../config/recommendationPresentation.mjs";
 import { CATALOG_ACCESS_POLICY_VERSION } from '../config/catalogAgePolicy.mjs';
+import { libraryHighlightOptions } from '../config/libraryHighlights.mjs';
 import { getMatchDatabase } from "./database";
 import { writeRecommendationComment, setRecommendationCommentLike } from './recommendationCommentStore';
 
@@ -16,6 +17,7 @@ export type WebtoonSummary = {
   coverUrl?: string | null;
   introduction?: string | null;
   recommendationRegistrationBlocked?: boolean;
+  highlightOptions?: string[];
 };
 
 export type WebtoonRecommendationRecord = WebtoonSummary & {
@@ -49,6 +51,7 @@ type WebtoonRow = {
   cover_url?: string | null;
   introduction?: string | null;
   recommendation_registration_blocked?: boolean;
+  highlight_recommendation?: Record<string, unknown> | null;
 };
 
 type RecommendationRow = WebtoonRow & {
@@ -81,6 +84,7 @@ function toSummary(row: WebtoonRow): WebtoonSummary {
     coverUrl: safeWorkCoverUrl(row.cover_url),
     introduction: typeof row.introduction === "string" ? row.introduction.slice(0, 200) : null,
     recommendationRegistrationBlocked: row.recommendation_registration_blocked === true,
+    ...(row.highlight_recommendation ? { highlightOptions: libraryHighlightOptions(row.highlight_recommendation) } : {}),
   };
 }
 
@@ -150,13 +154,13 @@ async function searchCatalogPage(query: string, eligibleOnly: boolean, pageSize:
   const compact = compactWebtoonTitle(query);
   if (compact.length < 1) return { items: [], hasMore: false };
   if (normalized.length > 100 || !Number.isInteger(page) || page < 1 || page > 10000) throw new Error('INVALID_WEBTOON_SEARCH');
-  const cacheKey = `paged:${CATALOG_ACCESS_POLICY_VERSION}:${eligibleOnly}:${normalized}:${pageSize}:${page}`;
+  const cacheKey = `paged:highlights-v1:${CATALOG_ACCESS_POLICY_VERSION}:${eligibleOnly}:${normalized}:${pageSize}:${page}`;
   const cached = searchCache.get(cacheKey);
   if (cached && cached.expiresAt > Date.now()) return { items: cached.items, hasMore: cached.hasMore };
   const literal = (value: string) => value.replace(/[\\%_]/g, '\\$&');
   const database = getMatchDatabase();
   const rows = await database<WebtoonRow[]>`
-    select canonical_webtoon_id, title, platform, official_url, main_genre,
+    select canonical_webtoon_id, title, platform, official_url, main_genre,raw_data->'recommendation' as highlight_recommendation,
       coalesce(details.cover_url,raw_data->>'coverUrl', raw_data#>>'{metadata,coverUrl}', raw_data#>>'{cover,src}') as cover_url,
       left(coalesce(details.synopsis,raw_data->>'introduction', raw_data#>>'{metadata,description}',raw_data#>>'{recommendation,recommendationReason}'), 200) as introduction,
       not public.webtoon_is_public_safe(raw_data) as recommendation_registration_blocked

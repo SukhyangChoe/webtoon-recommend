@@ -1,4 +1,5 @@
 import * as collectionTastePolicy from '../../src/features/match/config/collectionTastePolicy.mjs';
+import * as libraryHighlights from '../../src/features/match/config/libraryHighlights.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -9,7 +10,7 @@ import {safeWorkCoverUrl} from '../../src/features/match/config/recommendationPr
 import {CATALOG_ACCESS_POLICY_VERSION} from '../../src/features/match/config/catalogAgePolicy.mjs';
 import {platformMark} from '../../src/features/match/config/platformMarks.mjs';
 const require=createRequire(import.meta.url),ts=require('typescript');
-function load(relative,deps){const file=new URL(relative,import.meta.url),compiledModule={exports:{}};const source=ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;vm.runInNewContext(source,{module:compiledModule,exports:compiledModule.exports,Error,Map,Set,require:name=>name==='server-only'?{}:name==='../config/collectionTastePolicy.mjs'?collectionTastePolicy:deps[name]??require(name)});return compiledModule.exports;}
+function load(relative,deps){const file=new URL(relative,import.meta.url),compiledModule={exports:{}};const source=ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;vm.runInNewContext(source,{module:compiledModule,exports:compiledModule.exports,Error,Map,Set,require:name=>name==='server-only'?{}:name==='../config/collectionTastePolicy.mjs'?collectionTastePolicy:name==='../config/libraryHighlights.mjs'?libraryHighlights:deps[name]??require(name)});return compiledModule.exports;}
 
 test('editing a nonempty recommendation uses an in-place upsert and never deletes likes or replaces the comment id',async()=>{
  const queries=[];const sql=async(parts,...values)=>{queries.push({query:parts.join('?'),values});return [];};

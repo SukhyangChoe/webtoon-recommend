@@ -3,6 +3,7 @@ import 'server-only';
 import type { TransactionSql } from 'postgres';
 import { getMatchDatabase } from './database';
 import { normalizeLibraryRecord } from '../config/libraryPolicy.mjs';
+import { libraryHighlightOptions } from '../config/libraryHighlights.mjs';
 import { normalizeRecommendationComment } from '../config/recommendationPolicy.mjs';
 import { safeWorkCoverUrl } from '../config/recommendationPresentation.mjs';
 import { writeRecommendationComment } from './recommendationCommentStore';
@@ -20,7 +21,7 @@ async function owner(sql: TransactionSql, publicProfileId:string, anonymousId:st
 export async function getLibrary(publicProfileId:string,anonymousId:string,query='') {
   return getMatchDatabase().begin(async sql=>{
     const profileId=await owner(sql,publicProfileId,anonymousId);
-    const rows=await sql`select l.*,w.title,w.platform,w.main_genre,
+    const rows=await sql`select l.*,w.title,w.platform,w.main_genre,w.raw_data->'recommendation' as highlight_recommendation,
       coalesce(d.cover_url,w.raw_data->>'coverUrl',w.raw_data#>>'{metadata,coverUrl}') as cover_url,
       left(coalesce(d.synopsis,w.raw_data#>>'{recommendation,recommendationReason}'),200) as introduction,
       c.body,c.comment_id::text,c.updated_at>c.created_at as comment_edited,
@@ -35,13 +36,14 @@ export async function getLibrary(publicProfileId:string,anonymousId:string,query
       coverUrl:safeWorkCoverUrl(row.cover_url),introduction:row.introduction as string|null,
       recommendationComment:row.body as string|null,commentId:row.comment_id as string|null,recommendationCommentEdited:Boolean(row.comment_edited),
       status:row.reading_status as string|null,rating:row.rating===null?null:Number(row.rating),episode:row.episode as number|null,privateMemo:String(row.private_memo),privateMemoTitle:String(row.private_memo_title??''),
-      enjoyment:row.enjoyment as Record<string,number>,impressions:row.impressions as Record<string,number>,highlights:row.highlights as string[],recommended:Boolean(row.recommended)}));
+      enjoyment:row.enjoyment as Record<string,number>,impressions:row.impressions as Record<string,number>,highlights:row.highlights as string[],drawbacks:(row.drawbacks??[]) as string[],highlightOptions:libraryHighlightOptions(row.highlight_recommendation),recommended:Boolean(row.recommended)}));
   });
 }
 
 export async function saveLibrary(input:{publicProfileId:string;anonymousId:string;canonicalWebtoonId:string;record:unknown;recommendationComment:unknown;lowRatingConfirmed?:number;removeRecommendation?:boolean}) {
   const record=normalizeLibraryRecord(input.record);
   const memoTitleProvided=Object.hasOwn(input.record as object,'privateMemoTitle');
+  const drawbacksProvided=Object.hasOwn(input.record as object,'drawbacks');
   const review=normalizeRecommendationComment(input.recommendationComment);
   if(review===undefined)throw Error('INVALID_RECOMMENDATION_COMMENT');
   return getMatchDatabase().begin(async sql=>{
@@ -55,12 +57,13 @@ export async function saveLibrary(input:{publicProfileId:string;anonymousId:stri
     const recommendationRemoved=Boolean(previous?.recommended&&input.removeRecommendation);
     if(recommendationRemoved)await sql`delete from public.match_profile_recommendations where profile_id=${profileId}::uuid and canonical_webtoon_id=${input.canonicalWebtoonId}`;
     if(previous?.recommended && !recommendationRemoved && lowRatingRecommendation(record.rating) && previousRating!==record.rating && input.lowRatingConfirmed!==record.rating)throw Error('LOW_RATING_CONFIRMATION_REQUIRED');
-    await sql`insert into public.match_library_entries(profile_id,canonical_webtoon_id,reading_status,rating,episode,private_memo,private_memo_title,enjoyment,impressions,highlights)
-      values(${profileId}::uuid,${input.canonicalWebtoonId},${record.status},${record.rating},${record.episode},${record.privateMemo},${record.privateMemoTitle},${sql.json(record.enjoyment)},${sql.json(record.impressions)},${sql.json(record.highlights)})
+    await sql`insert into public.match_library_entries(profile_id,canonical_webtoon_id,reading_status,rating,episode,private_memo,private_memo_title,enjoyment,impressions,highlights,drawbacks)
+      values(${profileId}::uuid,${input.canonicalWebtoonId},${record.status},${record.rating},${record.episode},${record.privateMemo},${record.privateMemoTitle},${sql.json(record.enjoyment)},${sql.json(record.impressions)},${sql.json(record.highlights)},${sql.json(record.drawbacks)})
       on conflict(profile_id,canonical_webtoon_id) do update set reading_status=excluded.reading_status,rating=excluded.rating,episode=excluded.episode,
       private_memo=excluded.private_memo,
       private_memo_title=case when ${memoTitleProvided} then excluded.private_memo_title else public.match_library_entries.private_memo_title end,
-      enjoyment=excluded.enjoyment,impressions=excluded.impressions,highlights=excluded.highlights,updated_at=now()`;
+      enjoyment=excluded.enjoyment,impressions=excluded.impressions,highlights=excluded.highlights,
+      drawbacks=case when ${drawbacksProvided} then excluded.drawbacks else public.match_library_entries.drawbacks end,updated_at=now()`;
     await writeRecommendationComment(sql,profileId,input.canonicalWebtoonId,review);
     await sql`update public.match_profile_recommendations set recommendation_comment=${review},updated_at=now()
       where profile_id=${profileId}::uuid and canonical_webtoon_id=${input.canonicalWebtoonId} and recommendation_comment is distinct from ${review}`;

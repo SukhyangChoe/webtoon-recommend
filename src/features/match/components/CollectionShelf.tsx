@@ -7,7 +7,7 @@ import { MatchIcon } from './MatchIcon';
 import { ScrollingWorkTitle } from './ScrollingWorkTitle';
 import { recommendationGenreLabel } from '../config/recommendationPresentation.mjs';
 import { LIBRARY_STATUSES } from '../config/libraryPolicy.mjs';
-import { collectionShelfFrames } from '../config/collectionShelf.mjs';
+import { collectionShelfFrames, collectionShelfReleaseTarget, collectionShelfSpring } from '../config/collectionShelf.mjs';
 
 export function CollectionShelf({ items, onEdit, onRemove, disabled, onAdd, initialSelectedId }: {
   items: LibraryItem[]; onEdit: (item: LibraryItem, trigger: HTMLElement) => void;
@@ -35,10 +35,9 @@ export function CollectionShelf({ items, onEdit, onRemove, disabled, onAdd, init
     const stage = rail.current, count = latest.current.length;
     if (!stage || !count) return;
     const slots = Array.from(stage.children) as HTMLElement[];
-    let frame = 0, timer: ReturnType<typeof setTimeout> | undefined, restoreFrame = 0;
+    let frame = 0, timer: ReturnType<typeof setTimeout> | undefined, motion = 0;
     let step = 52, width = 210, suppressUntil = 0, keyboardNavigation = false;
     let gesture: { id: number; x: number; y: number; left: number; lastX: number; at: number; velocity: number; dragging: boolean } | null = null;
-    const behavior = () => matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' as const : 'smooth' as const;
     const paint = () => {
       const raw = stage.scrollLeft / step;
       const frames = collectionShelfFrames(slots.length, raw, width, step);
@@ -47,7 +46,8 @@ export function CollectionShelf({ items, onEdit, onRemove, disabled, onAdd, init
         button.style.transform = `translateX(calc(-50% + ${value.x}px)) translateY(${value.y}px) rotate(${value.rotation}deg) scale(${value.scale})`;
         slot.style.zIndex = String(20 + index);
         button.style.opacity = value.visible ? '1' : '0';
-        button.style.pointerEvents = value.visible ? '' : 'none';
+        button.style.setProperty('--collection-cover-opacity', String(value.opacity));
+        button.style.pointerEvents = value.visible ? 'auto' : 'none';
         const current = index === Math.round(raw);
         button.tabIndex = current ? 0 : -1;
         button.setAttribute('aria-current', String(current));
@@ -57,17 +57,29 @@ export function CollectionShelf({ items, onEdit, onRemove, disabled, onAdd, init
       if (id && id !== selectedRef.current) { selectedRef.current = id; setSelectedId(id); setMenu(false); }
     };
     const jump = (left: number) => {
-      cancelAnimationFrame(restoreFrame);
-      stage.style.scrollSnapType = 'none'; stage.scrollLeft = left; paint();
-      restoreFrame = requestAnimationFrame(() => { stage.style.scrollSnapType = ''; });
+      cancelAnimationFrame(motion); motion = 0;
+      stage.scrollLeft = left; paint();
     };
     const settle = () => {
-      if (gesture?.dragging || count < 2) return;
+      if (gesture || motion || count < 2) return;
       const raw = stage.scrollLeft / step, index = Math.round(raw);
-      if (Math.abs(raw - index) > .06) return;
+      if (Math.abs(raw - index) > .01) { animate(index * step); return; }
       if (index < count) jump((index + count) * step);
       else if (index >= 2 * count) jump((index - count) * step);
       if (keyboardNavigation) { keyboardNavigation = false; (slots[Math.round(stage.scrollLeft / step)]?.firstElementChild as HTMLButtonElement)?.focus({ preventScroll: true }); }
+    };
+    const animate = (left: number, velocity = 0) => {
+      cancelAnimationFrame(motion); clearTimeout(timer);
+      const start = stage.scrollLeft, target = Math.max(0, Math.min((slots.length - 1) * step, left));
+      if (matchMedia('(prefers-reduced-motion: reduce)').matches) { jump(target); settle(); return; }
+      const started = performance.now();
+      const tick = (now: number) => {
+        const value = collectionShelfSpring(start, target, velocity, now - started);
+        stage.scrollLeft = value.done ? target : value.position; paint();
+        if (value.done) { motion = 0; settle(); }
+        else motion = requestAnimationFrame(tick);
+      };
+      motion = requestAnimationFrame(tick);
     };
     const scroll = () => { cancelAnimationFrame(frame); frame = requestAnimationFrame(paint); clearTimeout(timer); timer = setTimeout(settle, 160); };
     const resize = () => {
@@ -79,6 +91,7 @@ export function CollectionShelf({ items, onEdit, onRemove, disabled, onAdd, init
     };
     const down = (event: PointerEvent) => {
       if (!event.isPrimary || event.button !== 0 || count < 2) return;
+      cancelAnimationFrame(motion); motion = 0; clearTimeout(timer);
       gesture = { id: event.pointerId, x: event.clientX, y: event.clientY, left: stage.scrollLeft, lastX: event.clientX, at: performance.now(), velocity: 0, dragging: false };
     };
     const move = (event: PointerEvent) => {
@@ -102,7 +115,7 @@ export function CollectionShelf({ items, onEdit, onRemove, disabled, onAdd, init
       if (saved.dragging) {
         suppressUntil = performance.now() + 350;
         const velocity = performance.now() - saved.at < 100 ? saved.velocity : 0;
-        stage.scrollTo({ left: Math.round((stage.scrollLeft + velocity * 34) / step) * step, behavior: behavior() });
+        animate(collectionShelfReleaseTarget(stage.scrollLeft, event.type === 'pointercancel' ? 0 : velocity, step), event.type === 'pointercancel' ? 0 : velocity);
       }
     };
     const click = (event: MouseEvent) => {
@@ -111,25 +124,28 @@ export function CollectionShelf({ items, onEdit, onRemove, disabled, onAdd, init
       if (!target) return;
       const index = Number(target.dataset.shelfIndex);
       if (index !== Math.round(stage.scrollLeft / step)) {
-        event.preventDefault(); event.stopPropagation(); stage.scrollTo({ left: index * step, behavior: behavior() });
+        event.preventDefault(); event.stopPropagation(); animate(index * step);
       }
     };
     const key = (event: KeyboardEvent) => {
       if (count < 2 || !['ArrowLeft', 'ArrowRight'].includes(event.key)) return;
-      event.preventDefault(); keyboardNavigation = true; stage.scrollTo({ left: (Math.round(stage.scrollLeft / step) + (event.key === 'ArrowRight' ? 1 : -1)) * step, behavior: behavior() });
+      event.preventDefault(); keyboardNavigation = true; animate((Math.round(stage.scrollLeft / step) + (event.key === 'ArrowRight' ? 1 : -1)) * step);
     };
+    const wheel = () => { cancelAnimationFrame(motion); motion = 0; clearTimeout(timer); timer = setTimeout(settle, 160); };
     const preventDrag = (event: DragEvent) => event.preventDefault();
     stage.addEventListener('scroll', scroll, { passive: true }); stage.addEventListener('scrollend', settle);
     stage.addEventListener('pointerdown', down); stage.addEventListener('pointermove', move, { passive: false });
     stage.addEventListener('pointerup', finish); stage.addEventListener('pointercancel', finish);
     stage.addEventListener('click', click, true); stage.addEventListener('keydown', key); stage.addEventListener('dragstart', preventDrag);
+    stage.addEventListener('wheel', wheel, { passive: true });
     const observer = new ResizeObserver(resize); observer.observe(stage); resize();
     return () => {
-      cancelAnimationFrame(frame); cancelAnimationFrame(restoreFrame); clearTimeout(timer); observer.disconnect();
+      cancelAnimationFrame(frame); cancelAnimationFrame(motion); clearTimeout(timer); observer.disconnect();
       stage.removeEventListener('scroll', scroll); stage.removeEventListener('scrollend', settle);
       stage.removeEventListener('pointerdown', down); stage.removeEventListener('pointermove', move);
       stage.removeEventListener('pointerup', finish); stage.removeEventListener('pointercancel', finish);
       stage.removeEventListener('click', click, true); stage.removeEventListener('keydown', key); stage.removeEventListener('dragstart', preventDrag);
+      stage.removeEventListener('wheel', wheel);
     };
   }, [signature, initialSelectedId]);
 
@@ -139,11 +155,11 @@ export function CollectionShelf({ items, onEdit, onRemove, disabled, onAdd, init
       {physical.map((item, index) => <div className="wm-collection-slot" key={`${index}-${item.canonicalWebtoonId}`}><button type="button" className={`wm-collection-fan-cover${!item.recommendationComment?.trim() ? ' is-comment-missing' : ''}`} data-shelf-index={index} aria-label={`${item.title} 감상 기록 수정`} onClick={event => onEdit(item, event.currentTarget)}><WorkCover item={item} decorative eager sizes="210px"/></button></div>)}
     </div>
     <article className="wm-collection-caption">
-      <div className="wm-collection-caption-heading"><ScrollingWorkTitle as="h2" title={selected.title}/><span className="wm-collection-own-rating">{selected.rating === null ? '별점 미기록' : `★ ${selected.rating.toFixed(1)}`}</span></div>
+      <div className="wm-collection-caption-heading"><h2><button type="button" className="wm-collection-caption-title" aria-label={`${selected.title} 감상 기록 수정`} onClick={event => onEdit(selected, event.currentTarget)}><ScrollingWorkTitle title={selected.title}/></button></h2><button type="button" className="wm-collection-own-rating" aria-label={`${selected.title} 별점 수정`} onClick={event => onEdit(selected, event.currentTarget)}>{selected.rating === null ? '별점 미기록' : `★ ${selected.rating.toFixed(1)}`}</button></div>
       <div className="wm-collection-caption-meta"><span>{recommendationGenreLabel(selected.mainGenre)} · {selected.status ? (LIBRARY_STATUSES as Record<string,string>)[selected.status] : '상태 미기록'}</span><small>{String(items.indexOf(selected) + 1).padStart(2, '0')} / {String(items.length).padStart(2, '0')}</small></div>
-      {selected.recommendationComment?.trim() ? <p className="wm-collection-review">{selected.recommendationComment}{selected.recommendationCommentEdited ? <small>수정됨</small> : null}</p> : <button type="button" className="wm-collection-review-needed" onClick={event => onEdit(selected, event.currentTarget)}><b>!</b> 추천 한마디</button>}
+      {selected.recommendationComment?.trim() ? <button type="button" className="wm-collection-review" aria-label={`${selected.title} 작품 후기 수정`} onClick={event => onEdit(selected, event.currentTarget)}>{selected.recommendationComment}{selected.recommendationCommentEdited ? <small>수정됨</small> : null}</button> : <button type="button" className="wm-collection-review-needed" onClick={event => onEdit(selected, event.currentTarget)}><b>!</b> 추천 한마디</button>}
       <div className="wm-collection-caption-tools"><span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg> 나만의 메모</span><div ref={menuRef} className="wm-collection-caption-menu"><button type="button" aria-label="선택한 작품 관리" aria-expanded={menu} aria-controls="wm-shelf-actions" onClick={() => setMenu(!menu)}><MatchIcon name="more"/></button>{menu ? <div id="wm-shelf-actions"><button type="button" onClick={event => { setMenu(false); onEdit(selected, event.currentTarget); }}><MatchIcon name="edit"/>감상 기록 수정</button><button type="button" disabled={disabled} onClick={() => { setMenu(false); onRemove(selected); }}><MatchIcon name="close"/>진열대에서 빼기</button></div> : null}</div></div>
-      <div className="wm-collection-memo">{selected.privateMemoTitle?<strong>{selected.privateMemoTitle}</strong>:null}<p>{selected.privateMemo}</p></div>
+      <button type="button" className="wm-collection-memo" aria-label={`${selected.title} 나만의 메모 수정`} onClick={event => onEdit(selected, event.currentTarget)}>{selected.privateMemoTitle?<strong>{selected.privateMemoTitle}</strong>:null}<span>{selected.privateMemo}</span></button>
     </article>
   </>;
 }

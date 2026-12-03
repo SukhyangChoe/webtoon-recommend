@@ -9,7 +9,7 @@ const fs=require('node:fs');const os=require('node:os');const path=require('node
   const page=await context.newPage();page.setDefaultTimeout(15000);const errors=[];page.on('pageerror',e=>errors.push(e.message));
   const titles=['새벽을 여는 이야기','성장하는 무림의 제자','함께 읽은 웹툰','천재소녀가 무림공적을 숨김 그리고 이어지는 아주 긴 작품 이름','다시 시작하는 모험','마지막 한 장','새로 담을 작품'];
   const covers=['wt_romance_ropan_016','wt_murim_011','wt_fantasy_081',null,'wt_murim_017','wt_drama_daily_015','wt_thriller_horror_323'];
-  const works=titles.map((title,i)=>({canonicalWebtoonId:'collection-fixture-'+i,title,mainGenre:i?'murim':'romance_ropan',coverUrl:covers[i]?'/match/covers/'+covers[i]+'.webp':null,platform:'네이버웹툰'}));
+  const works=titles.map((title,i)=>({canonicalWebtoonId:'collection-fixture-'+i,title,mainGenre:i?'murim':'romance_ropan',coverUrl:covers[i]?'/match/covers/'+covers[i]+'.webp':null,platform:'네이버웹툰',highlightOptions:i?['성장 과정','전투 연출','작화']:['감정선','인물 관계','작화']}));
   const items=works.slice(0,6).map((work,i)=>({...work,status:i===1||i===5?null:i%2?'reading':'caught_up',rating:i===1||i===2?null:4.5,episode:null,privateMemo:'친구와 함께 읽었어요. 다음 주말에 다시 보기.',recommendationComment:i===1?null:'인물들의 변화와 다음 이야기가 궁금해서 계속 읽었어요.',enjoyment:{},impressions:{},highlights:[]}));
   let order=items.slice(0,5).map(x=>x.canonicalWebtoonId),reads=0;const writes=[];
   const profile='collection-gallery-fixture';const base=process.env.MATCH_TEST_BASE_URL||'http://localhost:3000';
@@ -35,11 +35,51 @@ const fs=require('node:fs');const os=require('node:os');const path=require('node
   assert.ok(!(await page.locator('.wm-collection-caption').innerText()).includes('비공개'));
   const titleBefore=await page.locator('.wm-collection-caption h2').innerText();
   const rail=page.locator('.wm-collection-fan');
+  async function tapNeighbour(direction){
+   const target=await rail.evaluate((el,direction)=>{
+    const current=Number(el.querySelector('[aria-current=true]').dataset.shelfIndex),box=el.getBoundingClientRect();
+    const expected=el.querySelector(`[data-shelf-index="${current+direction}"]`);
+    for(let y=Math.max(0,box.top)+30;y<Math.min(innerHeight,box.bottom)-50;y+=8){
+     for(let x=box.left+5;x<box.right-5;x+=5){
+      if(document.elementFromPoint(x,y)?.closest('[data-shelf-index]')===expected)return {x,y,title:expected.getAttribute('aria-label').replace(/ 감상 기록 수정$/,'')};
+     }
+    }
+    return null;
+   },direction);
+   assert.ok(target,'neighbouring visible cover can receive touches');
+   await page.touchscreen.tap(target.x,target.y);
+   await page.waitForFunction(title=>document.querySelector('.wm-collection-caption h2')?.textContent===title,target.title);
+   await page.waitForTimeout(400);
+   assert.equal(await page.getByRole('dialog').count(),0,'side tap selects a work without opening its editor');
+   assert.ok(await rail.evaluate(el=>{const selected=el.querySelector('[aria-current=true]'),cover=selected.getBoundingClientRect(),box=el.getBoundingClientRect();return Math.abs(cover.x+cover.width/2-(box.x+box.width/2))<2;}),'tapped work settles at the center');
+  }
+  await tapNeighbour(1);await tapNeighbour(-1);
+  assert.ok(await rail.evaluate(el=>{const selected=el.querySelector('[aria-current=true]'),side=selected.parentElement.nextElementSibling.querySelector('.wm-work-cover');return getComputedStyle(selected.querySelector('.wm-work-cover')).opacity==='1'&&Number(getComputedStyle(side).opacity)<.9;}),'central cover stays clear and side covers are lighter');
+  for(const selector of ['.wm-collection-caption-title','.wm-collection-own-rating','.wm-collection-review','.wm-collection-memo']){
+   await page.locator(selector).click();const editor=page.getByRole('dialog',{name:'나의 기록',exact:true});await editor.waitFor();
+   assert.equal(await editor.locator('.wm-editor-work-title').innerText(),await page.locator('.wm-collection-caption h2').innerText());
+   if(selector==='.wm-collection-own-rating'){
+    const highlights=editor.getByRole('group',{name:'특히 좋았던 점',exact:true});
+    assert.equal(await highlights.getByRole('button',{name:'감정선',exact:true}).count(),1);
+    assert.equal(await highlights.getByRole('button',{name:'전투 연출',exact:true}).count(),0);
+    await highlights.getByRole('button',{name:'감정선',exact:true}).click();assert.equal(await highlights.getByRole('button',{name:'감정선',exact:true}).getAttribute('aria-pressed'),'true');
+    await highlights.getByRole('button',{name:'감정선',exact:true}).click();assert.equal(await highlights.getByRole('button',{name:'감정선',exact:true}).getAttribute('aria-pressed'),'false');
+    await editor.getByRole('button',{name:'다른 항목도 보기',exact:true}).click();assert.equal(await highlights.getByRole('button').count(),8);
+   }
+   await editor.getByRole('button',{name:'닫기',exact:true}).click();await editor.waitFor({state:'detached'});
+   assert.ok(await page.locator(selector).evaluate(el=>el===document.activeElement),'focus returns to the tapped caption control');
+  }
   await rail.evaluate(el=>{el.scrollLeft+=parseFloat(getComputedStyle(el).getPropertyValue('--collection-step'));});
   await page.waitForFunction(before=>document.querySelector('.wm-collection-caption h2').textContent!==before,titleBefore);
   const afterScroll=await page.locator('.wm-collection-caption h2').innerText();assert.notEqual(afterScroll,titleBefore);
   // Horizontal drag keeps the same fan and changes the selected record.
-  await page.mouse.move(230,380);await page.mouse.down();await page.mouse.move(70,380,{steps:14});await page.mouse.up();await page.waitForTimeout(500);
+  await page.mouse.move(230,380);await page.mouse.down();await page.mouse.move(150,380,{steps:14});
+  await rail.evaluate(el=>{window.shelfReleaseSamples=[];const start=performance.now();const sample=()=>{window.shelfReleaseSamples.push(el.scrollLeft);if(performance.now()-start<750)requestAnimationFrame(sample);};requestAnimationFrame(sample);});
+  await page.mouse.up();await page.waitForTimeout(800);
+  const releaseSamples=await page.evaluate(()=>window.shelfReleaseSamples);
+  assert.ok(new Set(releaseSamples).size>5,'release visibly eases through multiple positions');
+  assert.ok(releaseSamples.slice(1).every((x,i)=>Math.abs(x-releaseSamples[i])<26),'no one-frame jump to a different card');
+  assert.ok(await rail.evaluate(el=>{const step=parseFloat(getComputedStyle(el).getPropertyValue('--collection-step'));return Math.abs(el.scrollLeft/step-Math.round(el.scrollLeft/step))<.01;}),'release finishes centered on a card');
   assert.equal(await page.getByRole('dialog').count(),0,'swiping does not open the editor');
   await page.screenshot({path:path.join(out,'shelf-390.png'),fullPage:true});
   await page.locator('.wm-collection-fan-cover[aria-current=true]').focus();await page.keyboard.press('ArrowRight');await page.waitForTimeout(600);
@@ -94,6 +134,7 @@ const fs=require('node:fs');const os=require('node:os');const path=require('node
    await page.screenshot({path:path.join(out,`gallery-${width}.png`),fullPage:true});
    await page.getByRole('tab',{name:/진열대/}).click();await page.waitForTimeout(500);
    assert.ok(await rail.evaluate(el=>{const active=el.querySelector('[aria-current=true]'),r=active.getBoundingClientRect(),box=el.getBoundingClientRect();return Math.abs(r.x+r.width/2-(box.x+box.width/2))<2;}),'active cover is centered at '+width);
+   await tapNeighbour(-1);await tapNeighbour(1);
    await page.getByRole('tab',{name:/담은 작품/}).click();await page.waitForTimeout(450);
   }
   await page.setViewportSize({width:390,height:844});await page.getByRole('button',{name:'작품 담기',exact:true}).click();assert.equal(await page.getByRole('searchbox',{name:'컬렉션에 담을 작품 검색'}).evaluate(el=>getComputedStyle(el).fontSize),'16px');await page.getByRole('searchbox',{name:'컬렉션에 담을 작품 검색'}).fill('새로');await page.getByRole('button',{name:'검색',exact:true}).click();

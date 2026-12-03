@@ -61,12 +61,12 @@ test('catalog search has independent eligibility/cache/pagination, stable orderi
   const sql=strings.join('?');statements.push({sql,values});
   assert.match(sql,/catalog_status = 'active'/);assert.match(sql,/canonical_webtoon_id asc/);assert.match(sql,/limit \? offset \?/);
   const eligibleOnly=values[0],limit=values.at(-2),offset=values.at(-1);
-  const all=Array.from({length:eligibleOnly?3:42},(_,index)=>({canonical_webtoon_id:'work-'+index,title:'작품 '+index,platform:'네이버',main_genre:'murim'}));
+  const all=Array.from({length:eligibleOnly?3:42},(_,index)=>({canonical_webtoon_id:'work-'+index,title:'작품 '+index,platform:'네이버',main_genre:'murim',highlight_recommendation:{tagScores:index%2?{emotional_depth:5,romance_chemistry:4}:{growth:5,action_catharsis:4}}}));
   return all.slice(offset,offset+limit);
  };
  const store=load('../../src/features/match/server/webtoonCatalogStore.ts',{'server-only':{},'./database':{getMatchDatabase:()=>database},'./recommendationCommentStore':{}});
  const recommended=await store.searchWebtoons('작품');assert.equal(recommended.length,3);
- const first=await store.searchCatalogWebtoons('작품',1);assert.equal(first.items.length,20);assert.equal(first.hasMore,true);
+ const first=await store.searchCatalogWebtoons('작품',1);assert.equal(first.items.length,20);assert.equal(first.hasMore,true);assert.deepEqual([...first.items[0].highlightOptions],['성장 과정','전투 연출','작화']);assert.deepEqual([...first.items[1].highlightOptions],['감정선','인물 관계','작화']);assert.equal(Object.hasOwn(first.items[0],'highlight_recommendation'),false);
  const next=await store.searchCatalogWebtoons('작품',2);assert.equal(next.items[0].canonicalWebtoonId,'work-20');
  const last=await store.searchCatalogWebtoons('작품',3);assert.equal(last.items.length,2);assert.equal(last.hasMore,false);
  assert.equal(statements.length,4);await store.searchCatalogWebtoons('작품',1);assert.equal(statements.length,4,'only public catalog metadata is cached');
