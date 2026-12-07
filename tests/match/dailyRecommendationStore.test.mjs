@@ -9,10 +9,12 @@ import { persistedSelectionKey, resolvePersistedSelection } from '../../src/feat
 import { dailyWindow } from '../../src/features/match/server/dailyRecommendation/policy.mjs';
 import { DAILY_PROGRESS_MESSAGES } from '../../src/features/match/config/dailyPicksPresentation.mjs';
 import { dailyWorkKeywords } from '../../src/features/match/server/dailyRecommendation/matchReason.mjs';
+import * as directionPolicy from '../../src/features/match/server/dailyRecommendation/directionPolicy.mjs';
+import * as dailyDirection from '../../src/features/match/config/dailyDirection.mjs';
 const require=createRequire(import.meta.url),ts=require('typescript');
 function load({approved=true,enabled=true,available=true,select=async()=>({items:[{canonicalWebtoonId:'selected',title:'작품',platform:'플랫폼'}]}),live=true,warn=false,hold=false,publicRecommendation=null,officialUrl='https://comic.naver.com/webtoon/list?titleId=123'}={}) {
  const queries=[];
- let saved=null, key=null, revision='1', collection=[], reasonRuns=0, explanationUpdates=0;
+ let saved=null, key=null, revision='1', direction_settings=null, collection=[], reasonRuns=0, explanationUpdates=0;
  const repository={
   read:async(_profile,next)=>key===next?saved:null,
   claim:async(_profile,next)=>{if(hold)return null;key=next;saved=null;return 'token';},
@@ -22,13 +24,13 @@ function load({approved=true,enabled=true,available=true,select=async()=>({items
  };
  const database=async(strings,...values)=>{
   const text=strings.join('?');queries.push({text,values});assert.doesNotMatch(text,/\b(?:insert|update|delete)\b/i);
-  if(text.includes('snapshot_data'))return [{snapshot_id:'snapshot',profile_id:'profile',completed_at:'2026-11-04T00:00:00Z',question_set_version:'version',catalog_revision:revision,snapshot_data:{},answers:{appeal:['actual-choice'],...(warn?{avoidance:['avoid_repetition']}: {})},recommendations:[],collection}];
+  if(text.includes('snapshot_data'))return [{snapshot_id:'snapshot',profile_id:'profile',completed_at:'2026-11-04T00:00:00Z',question_set_version:'version',catalog_revision:revision,snapshot_data:{},answers:{appeal:['actual-choice'],...(warn?{avoidance:['avoid_repetition']}: {})},recommendations:[],direction_settings,collection}];
   return live?[{canonical_webtoon_id:'selected',title:'작품',platform:'플랫폼',main_genre:'fantasy',official_url:officialUrl,cover_url:null,recommendation:publicRecommendation,raw_data:{private:true},personalFit:.99,avoidance_tag_scores:warn?{progression_fatigue:3}:{}}]:[];
  };
  const filename=new URL('../../src/features/match/server/dailyRecommendationStore.ts',import.meta.url);
  const source=ts.transpileModule(fs.readFileSync(filename,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,esModuleInterop:true}}).outputText;
  const compiledModule={exports:{}};
- const deps={'server-only':{},'../data/questionSeed.v0.4.json':{questionSetVersion:'version',avoidanceFeatureCatalog:[{featureKey:'avoid_repetition',webtoonFitCompatibility:{avoidanceTagKeys:['progression_fatigue']}}]},'./database':{getMatchDatabase:()=>database},
+ const deps={'./dailyRecommendation/directionPolicy.mjs':directionPolicy,'../config/dailyDirection.mjs':dailyDirection,'server-only':{},'../data/questionSeed.v0.4.json':{questionSetVersion:'version',avoidanceFeatureCatalog:[{featureKey:'avoid_repetition',webtoonFitCompatibility:{avoidanceTagKeys:['progression_fatigue']}}]},'./database':{getMatchDatabase:()=>database},
   './dailyRecommendation/runtime02.mjs':{runtime02Available:async()=>available,selectDailyRuntime02:select},
   './dailyRecommendation/policy.mjs':{DAILY_INPUT_MAPPING_APPROVED:approved,DAILY_SELECTION_VERSION:'runtime02',dailyWindow},
   './dailySelectionRepository':{dailySelectionRepository:()=>repository},
@@ -40,7 +42,7 @@ function load({approved=true,enabled=true,available=true,select=async()=>({items
   '../config/recommendationPresentation.mjs':{recommendationGenreLabel:()=> '판타지',safeWorkCoverUrl:value=>value}};
  deps['../engine/avoidanceEngine.mjs']={matchedAvoidanceWarnings};
  vm.runInNewContext(source,{module:compiledModule,exports:compiledModule.exports,Map,Error,process:{env:enabled?{WEBTOON_DAILY_INPUT_MAPPING:'mapped-positive-v1'}:{}},require:name=>{if(!(name in deps))throw Error('UNEXPECTED_IMPORT');return deps[name];}},{filename:filename.pathname});
- return {setCollection:value=>{collection=value;},store:compiledModule.exports,queries,reasonRuns:()=>reasonRuns,explanationUpdates:()=>explanationUpdates,ageExplanation:()=>{saved.items[0].matchReason.version=1;},bumpCatalog:()=>{revision=String(Number(revision)+1);}};
+ return {setDirection:value=>{direction_settings=value;},setCollection:value=>{collection=value;},store:compiledModule.exports,queries,reasonRuns:()=>reasonRuns,explanationUpdates:()=>explanationUpdates,ageExplanation:()=>{saved.items[0].matchReason.version=1;},bumpCatalog:()=>{revision=String(Number(revision)+1);}};
 }
 test('real selection is the default without an environment flag',async()=>{
  const {store}=load({enabled:false});assert.equal((await store.getRuntimeDailyTastePicks('public')).mode,'personalized');
@@ -127,4 +129,19 @@ test('rating and collection membership changes invalidate stored daily picks wit
  assert.doesNotMatch(JSON.stringify(updated),/"(?:rating|privateMemo|collection|tasteVector)"/);
  const evidence=h.queries.find(query=>query.text.includes('as collection')).text;
  assert.doesNotMatch(evidence,/private_memo|enjoyment|impressions|highlights/);
+});
+
+test('semantic direction changes invalidate the daily batch; retention scope alone reuses the same picks',async()=>{
+ let runs=0;const h=load({select:async()=>{runs++;return {items:[{canonicalWebtoonId:'selected',title:'작품',platform:'플랫폼'}]};}});
+ await h.store.getRuntimeDailyTastePicks('public');assert.equal(runs,1);
+ h.setDirection({platformKeys:['naverWebtoon'],anchorIds:[],lessKeys:[],onlyPlatforms:false,remember:true,revision:1});
+ const value=await h.store.getRuntimeDailyTastePicks('public');assert.equal(runs,2);assert.equal(value.direction.labels[0],'네이버웹툰 우선');
+ h.setDirection({...value.direction,remember:false,expiresAt:new Date(Date.now()+60000).toISOString(),revision:2});
+ await h.store.getRuntimeDailyTastePicks('public');assert.equal(runs,2);
+ h.setDirection({...value.direction,remember:false,expiresAt:new Date(Date.now()-1000).toISOString(),revision:3});
+ assert.equal((await h.store.getRuntimeDailyTastePicks('public')).direction,null);assert.equal(runs,3);
+});
+test('hard platform choice is also enforced at output hydration without force filling',async()=>{
+ const h=load();h.setDirection({anchorIds:[],platformKeys:['naverWebtoon'],lessKeys:[],onlyPlatforms:true});
+ const value=await h.store.getRuntimeDailyTastePicks('public');assert.equal(value.items.length,0);assert.equal(value.direction.onlyPlatforms,true);
 });

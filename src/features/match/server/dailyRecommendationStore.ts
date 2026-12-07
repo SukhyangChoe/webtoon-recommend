@@ -13,10 +13,15 @@ import { dailyMatchReason, dailyWorkKeywords } from './dailyRecommendation/match
 import { tagLabelMap } from '@/data/tags/tagLabels';
 import { CONTENT_AXIS_LABELS } from '@/data/contentAxis/contentAxisLabels';
 import { DAILY_PROGRESS_MESSAGES } from '../config/dailyPicksPresentation.mjs';
+import { directionElementCatalog, directionForSelection, effectiveDailyDirection } from './dailyRecommendation/directionPolicy.mjs';
+import { dailyDirectionLabels, hasDailyDirection, dailyPlatformKey } from '../config/dailyDirection.mjs';
+
+const directionElements = directionElementCatalog(tagLabelMap, CONTENT_AXIS_LABELS);
 
 type ProgressStage = keyof typeof DAILY_PROGRESS_MESSAGES;
 
-type EvidenceRow = { snapshot_id: string; profile_id: string; completed_at: string; question_set_version: string; answers: MatchAnswers;
+export type EvidenceRow = { snapshot_id: string; profile_id: string; completed_at: string; question_set_version: string; answers: MatchAnswers;
+  direction_settings?: Record<string, unknown> | null;
   catalog_revision: string;
   snapshot_data: Record<string, unknown>;
   collection: Array<{ canonicalWebtoonId: string; title: string; platform: string; rating: number | null; recommended: boolean; recommendation?: Record<string,unknown>; affectsTaste: boolean }>;
@@ -25,9 +30,11 @@ type PublicReason = { version: number; summary: string; labels: string[]; refere
 type Selection = { items: Array<{ canonicalWebtoonId: string; title: string; platform: string; matchReason?: PublicReason }> };
 type PublicRow = { canonical_webtoon_id: string; title: string; main_genre: string; platform: string; official_url: string | null; cover_url: string | null; avoidance_tag_scores?: Record<string, number>; recommendation?: Record<string,unknown> | null };
 
-async function loadEvidence(database: ReturnType<typeof getMatchDatabase>, publicProfileId: string) {
+export async function loadEvidence(database: ReturnType<typeof getMatchDatabase>, publicProfileId: string) {
   const [row] = await database<EvidenceRow[]>`
     select s.snapshot_id::text, s.profile_id::text, s.completed_at::text, s.question_set_version,
+      case when d.profile_id is not null then jsonb_build_object('anchorIds',d.anchor_ids,'platformKeys',d.platform_keys,
+        'lessKeys',d.less_keys,'onlyPlatforms',d.only_platforms,'remember',d.remember,'expiresAt',d.expires_at,'revision',d.revision) else null end as direction_settings,
       s.snapshot_data, s.snapshot_data->'answers' as answers,
       (select revision::text from public.match_daily_catalog_revision where singleton=true) as catalog_revision,
       coalesce((select jsonb_agg(jsonb_build_object(
@@ -48,7 +55,7 @@ async function loadEvidence(database: ReturnType<typeof getMatchDatabase>, publi
         join public.webtoons w using(canonical_webtoon_id)
         left join public.match_library_entries l on l.profile_id=s.profile_id and l.canonical_webtoon_id=e.canonical_webtoon_id
         left join public.match_profile_recommendations r on r.profile_id=s.profile_id and r.canonical_webtoon_id=e.canonical_webtoon_id), '[]'::jsonb) as collection
-    from public.match_taste_snapshots s
+    from public.match_taste_snapshots s left join public.match_daily_directions d on d.profile_id=s.profile_id
     where s.profile_id=(select profile_id from public.match_taste_snapshots where public_profile_id=${publicProfileId})
     order by s.completed_at desc, s.snapshot_id desc limit 1
   `;
@@ -57,9 +64,10 @@ async function loadEvidence(database: ReturnType<typeof getMatchDatabase>, publi
   return row;
 }
 
-function originalInput(row: EvidenceRow) {
+export function originalInput(row: EvidenceRow) {
   return { snapshotId: row.snapshot_id, profileId: row.profile_id, completedAt: row.completed_at,
-    collection: row.collection, questionSetVersion: row.question_set_version, answers: row.answers, snapshotData: row.snapshot_data, recommendations: row.recommendations };
+    collection: row.collection, questionSetVersion: row.question_set_version, answers: row.answers, snapshotData: row.snapshot_data, recommendations: row.recommendations,
+    direction: directionForSelection({recommendations:row.recommendations,directionSettings:row.direction_settings},directionElements) };
 }
 
 /** Persist selected identities and bounded public explanations, never raw evidence/scores. */
@@ -114,7 +122,9 @@ export async function getRuntimeDailyTastePicks(publicProfileId: string, { onPro
     },
     onPersist: () => onProgress('saving'),
   }) as Selection | null;
+  const direction = effectiveDailyDirection({recommendations:row.recommendations,directionSettings:row.direction_settings},directionElements);
   const envelope = { publicProfileId, selectionVersion: DAILY_SELECTION_VERSION,
+    direction: hasDailyDirection(direction) ? { ...direction, labels:dailyDirectionLabels(direction,row.recommendations,directionElements) } : null,
     day: window.day, timeZone: window.timeZone, expiresAt: window.expiresAt };
   // Another request owns the lease, or input changed during computation. Never
   // label yesterday's/previous-taste picks as current while the new batch is built.
@@ -150,6 +160,7 @@ export async function getRuntimeDailyTastePicks(publicProfileId: string, { onPro
       const live = byId.get(item.canonicalWebtoonId);
       // Never resolve a canonical identity conflict by name guessing or force fill.
       if (!live || live.title !== item.title || live.platform !== item.platform) return [];
+      if (direction.onlyPlatforms && !direction.platformKeys.includes(dailyPlatformKey(live.platform)??'')) return [];
       const warnings = matchedAvoidanceWarnings({ answers: row.answers }, { avoidanceTagScores: live.avoidance_tag_scores }, questionSeed);
       return [{ canonicalWebtoonId: live.canonical_webtoon_id, title: live.title, platform: live.platform,
         mainGenreLabel: recommendationGenreLabel(live.main_genre), coverUrl: safeWorkCoverUrl(live.cover_url),

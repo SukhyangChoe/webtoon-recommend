@@ -24,11 +24,13 @@ const { chromium } = require("playwright");
     let resultCanManage = true;
     let forceLowScores = false;
     let forceMediumScores = false;
+    let participantLimit = 30;
     let feedbackSaved = null;
     let resultStarCounts = [8, 5, 1];
     let resultExtraGenres = [];
     let recommendationCount = 3;
     let ownerTopGenreKeys = ["ropan", "romance", "drama_daily"];
+    let ownerNickname = "향향";
     const firstNames = ["지우", "서연", "민지", "도윤", "유나", "하늘"];
     const genres = ["fantasy", "romance", "drama_daily", "action", "comedy", "thriller_horror"];
     const firstScores = [96, 93, 90, 87, 84, 81];
@@ -45,9 +47,10 @@ const { chromium } = require("playwright");
       const reply = (body, status = 200) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
       if (url.pathname.endsWith("/ranking")) {
         requests.push(url.search);
-        const ranked = denseRankEntries(forceLowScores ? fixtures.map(item => ({ ...item, score: Math.min(item.score, 59) })) : forceMediumScores ? fixtures.map((item,index)=>({...item,score:[79,75,70,65,61,60][index]??59})) : fixtures);
-        const selected = selectRelationshipPage(ranked, { page: Number(url.searchParams.get("page") ?? 1), genreKey: url.searchParams.get("genre") ?? "all" });
-        return reply({ challengeCode: "ui-preview", ownerNickname: "향향", ownerGenreKey: ownerTopGenreKeys[0], ownerTopGenreKeys, ownerPublicProfileId: canManage ? "ui-owner" : null, entryCount: ranked.length, status: "active", rankingVisibility: privateRanking ? "private" : "public_by_link", canManage, top20: ranked.slice(0, 20), viewerEntry: null, hiddenEntries: canManage ? fixtures.filter((item) => item.hiddenByOwner) : [], ...(privateRanking && !canManage ? { graphEntries: [], entries: [], pagination: { page: 1, pageSize: 6, totalItems: 0, totalPages: 1 } } : selected) });
+        const participants = fixtures.slice(0, participantLimit);
+        const ranked = denseRankEntries(forceLowScores ? participants.map(item => ({ ...item, score: Math.min(item.score, 59) })) : forceMediumScores ? participants.map((item,index)=>({...item,score:[79,75,70,65,61,60][index]??59})) : participants);
+        const selected = selectRelationshipPage(ranked, { page: Number(url.searchParams.get("page") ?? 1), genreKey: url.searchParams.get("genre") ?? "all", layout: url.searchParams.get("layout") ?? "map" });
+        return reply({ challengeCode: "ui-preview", ownerNickname, ownerGenreKey: ownerTopGenreKeys[0], ownerTopGenreKeys, ownerPublicProfileId: canManage ? "ui-owner" : null, entryCount: ranked.length, status: "active", rankingVisibility: privateRanking ? "private" : "public_by_link", canManage, top20: ranked.slice(0, 20), viewerEntry: null, hiddenEntries: canManage ? fixtures.filter((item) => item.hiddenByOwner) : [], ...(privateRanking && !canManage ? { graphEntries: [], podiumEntries: [], participantCount: 0, entries: [], pagination: { page: 1, pageSize: 6, totalItems: 0, totalPages: 1 } } : selected) });
       }
       if (url.pathname.includes("/entries/") && request.method() === "PATCH") {
         assert.ok(canManage, "only owner fixtures may mutate");
@@ -59,7 +62,7 @@ const { chromium } = require("playwright");
       if (url.pathname === "/api/v1/results/ui-owner") {
         if (request.method() === "PATCH") { feedbackSaved = request.postDataJSON().feedback; return reply({ ok: true }); }
         const topGenres = [{ genreKey: "ropan", displayLabel: "로판", stars: resultStarCounts[0] }, { genreKey: "fantasy", displayLabel: "판타지", stars: resultStarCounts[1] }, { genreKey: "comedy", displayLabel: "코미디", stars: resultStarCounts[2] }];
-        return reply({ publicProfileId: "ui-owner", nickname: "향향", canManage: resultCanManage, displayGenres: [...topGenres, ...resultExtraGenres], topGenres, recommendationInfluence: { workCount: 3, recommendationPercent: 80, testPercent: 20 }, wellMatchedLabels: ["회귀", "반전", "주도권 역전"], lessMatchedLabels: ["감정 소모", "복잡한 설정"], wellMatchedDetails: [{ category: "설정", value: "회귀" }, { category: "전개", value: "반전" }, { category: "관계", value: "주도권 역전" }] });
+        return reply({ publicProfileId: "ui-owner", nickname: "향향", canManage: resultCanManage, activeChallengeCode: hasActiveChallenge ? "ui-preview" : null, displayGenres: [...topGenres, ...resultExtraGenres], topGenres, recommendationInfluence: { workCount: 3, recommendationPercent: 80, testPercent: 20 }, wellMatchedLabels: ["회귀", "반전", "주도권 역전"], lessMatchedLabels: ["감정 소모", "복잡한 설정"], wellMatchedDetails: [{ category: "설정", value: "회귀" }, { category: "전개", value: "반전" }, { category: "관계", value: "주도권 역전" }] });
       }
       if (url.pathname === "/api/v1/challenges") return reply(hasActiveChallenge ? { active: true, challengeCode: "ui-preview", ownerNickname: "향향" } : { active: false });
       if (url.pathname === "/api/v1/challenges/ui-pair") return reply({ ownerNickname: "닉네임이아주긴테스트친구입니다", status: "active" });
@@ -72,18 +75,50 @@ const { chromium } = require("playwright");
 
     const base = process.env.MATCH_TEST_BASE_URL ?? "http://127.0.0.1:3000";
     await page.goto(`${base}/match/c/ui-preview/ranking`);
-    await page.getByRole("heading", { name: "향향님의 취향 관계도" }).waitFor();
+    await page.getByRole("heading", { name: "취향랭킹", exact: true }).waitFor().catch(async error => {
+      console.error({ url: page.url(), errors, requests, text: (await page.locator('body').innerText()).slice(0, 2000) });
+      await page.screenshot({ path: path.join(shots, 'load-failure.png') });
+      throw error;
+    });
     assert.equal(await page.locator(".match-screen-header a").count(), 0, "relationship header has no duplicate home arrow");
     assert.equal(await page.locator(".brand-bar__logo").getAttribute("href"), "/match", "brand logo keeps the home destination");
     const logo = await page.locator(".brand-bar__logo").boundingBox();
     assert.ok(Math.abs(logo.x + logo.width / 2 - 195) < 2, "relationship logo stays centered");
-    assert.deepEqual(await page.locator(".wm-relationship-filters button").allTextContents(), ["전체", "1위로판", "2위로맨스", "3위드라마·일상"]);
+    assert.equal(await page.locator(".wm-relationship-filters").count(), 0, 'genre selector is removed');
+    assert.equal(await page.getByText('나와 가까운 취향의 순서', { exact: true }).count(), 0);
+    assert.equal(await page.locator('.wm-podium-person .wm-ranking-menu').count(), 0, 'podium has no management menus');
+    assert.equal(await page.getByRole('heading', { name: '전체 순위', exact: true }).count(), 1);
+    const rankingList = page.locator('.wm-mate-list');
+    assert.ok(await rankingList.evaluate(el => el.open), 'complete ranking starts expanded');
+    const rankingRequestsBeforeToggle = requests.length;
+    await rankingList.locator('summary').click();
+    assert.ok(await page.locator('.wm-participants-content').isHidden(), 'closing hides ranking rows');
+    assert.ok(await page.locator('.wm-ranking-pagination').isHidden(), 'closing also hides pagination');
+    await rankingList.locator('summary').press('Enter');
+    assert.ok(await page.locator('.wm-participants-content').isVisible(), 'keyboard reopens ranking');
+    assert.equal(requests.length, rankingRequestsBeforeToggle, 'toggling uses the already loaded ranking');
+    assert.equal(await page.locator('.wm-relationship-count b').textContent(), '30');
+    assert.equal(await page.getByText('궁합순', { exact: true }).count(), 0);
+    const headerLayout = await page.locator('.wm-relationship-heading').evaluate(el => {
+      const owner = el.querySelector('.wm-relationship-owner-name').getBoundingClientRect();
+      const title = el.querySelector('h1').getBoundingClientRect();
+      const count = el.querySelector('.wm-relationship-count').getBoundingClientRect();
+      return owner.bottom <= title.top && count.left > title.right && count.top < title.bottom;
+    });
+    assert.ok(headerLayout, 'owner is above title, participant count is beside title');
+    assert.deepEqual(await page.locator('.wm-participants-content .wm-list-rank').allTextContents(), ['1','2','3','4','5','6']);
+    const podiumHeights = await page.locator('.wm-podium-base').evaluateAll(els => els.map(el => el.getBoundingClientRect().height));
+    assert.deepEqual(podiumHeights, [48,30,22], 'podiums stay shallow');
     assert.equal(await page.getByRole("button", { name: "모든 장르 보기" }).count(), 0);
-    assert.equal(await page.locator(".wm-relationship-node").count(), 6);
-    assert.ok(await page.locator(".wm-participants-panel").evaluate((el) => !el.open));
-    await page.screenshot({ path: path.join(shots, "01-map.png") });
+    assert.equal(await page.locator(".wm-podium-person").count(), 3);
+    assert.equal(await page.locator(".wm-mate-list .wm-ranking-person").count(), 6);
+    assert.deepEqual(await page.locator(".wm-podium-caption > b").allTextContents(), ["96%", "93%", "90%"]);
+    const places = await page.locator(".wm-podium-person").evaluateAll(els => els.map(el => el.getBoundingClientRect().x));
+    assert.ok(places[1] < places[0] && places[0] < places[2], "podium visually places second / first / third");
+    await page.locator('.wm-podium-character img').evaluateAll(imgs => Promise.all(imgs.map(img => img.decode().catch(() => {}))));
+    await page.screenshot({ path: path.join(shots, "01-podium.png") });
 
-    const seoyeon = page.locator(".wm-relationship-node").filter({ hasText: "서연" });
+    const seoyeon = page.locator(".wm-podium-select").filter({ hasText: "서연" });
     await seoyeon.click();
     await page.getByRole("dialog").waitFor();
     assert.equal(await page.getByRole("link", { name: /서연님과의 상세 궁합 보기/ }).getAttribute("href"), "/match/c/ui-preview/match/pair-2?from=ranking");
@@ -101,7 +136,6 @@ const { chromium } = require("playwright");
     await page.mouse.down(); await page.mouse.move(top.x + top.width / 2, top.y + 90); await page.mouse.up();
     await page.getByRole("dialog").waitFor({ state: "detached" });
 
-    await page.locator(".wm-participants-panel > summary").click();
     assert.equal(await page.locator(".wm-participants-content .wm-ranking-person").count(), 6);
     for (let index = 0; index < 4; index++) {
       await page.getByRole("button", { name: "다음 참여자 페이지" }).click();
@@ -119,58 +153,62 @@ const { chromium } = require("playwright");
     await page.getByRole("menuitem", { name: "랭킹에서 숨기기" }).click();
     await page.getByRole("button", { name: "숨기기", exact: true }).click();
     await page.getByRole("dialog").waitFor({ state: "detached" });
-    assert.equal(await page.locator(".wm-relationship-node").filter({ hasText: "서연" }).count(), 0);
+    assert.equal(await page.locator(".wm-podium-select").filter({ hasText: "서연" }).count(), 0);
     assert.equal(await page.locator(".wm-participants-content .wm-ranking-person").filter({ hasText: "서연" }).count(), 0);
-    assert.ok((await page.locator(".wm-relationship-heading").innerText()).includes("29명"));
+    assert.equal(await page.locator(".wm-relationship-count b").textContent(), "29");
     await page.locator(".wm-link-management > summary").click();
     await page.locator(".wm-hidden-participants > summary").click();
     await page.getByRole("button", { name: "복원", exact: true }).click();
-    await page.waitForFunction(() => document.querySelector(".wm-relationship-heading")?.textContent.includes("30명"));
-    assert.equal(await page.locator(".wm-relationship-node").filter({ hasText: "서연" }).count(), 1);
-
-    await page.getByRole("button", { name: "2위 로맨스", exact: true }).click();
-    await page.waitForFunction(() => document.querySelector("main")?.getAttribute("aria-busy") === "false");
-    await page.waitForFunction(() => document.querySelector(".wm-participants-panel > summary")?.textContent.includes("로맨스 참여자 5명"));
-    assert.ok((await page.locator(".wm-participants-panel > summary").innerText()).includes("로맨스 참여자 5명"));
-    assert.equal(await page.locator(".wm-relationship-node").count(), 4);
-    assert.equal(await page.getByRole("button", { name: "2위 로맨스", exact: true }).getAttribute("aria-pressed"), "true");
-    await page.getByRole("button", { name: "전체", exact: true }).click();
-    await page.waitForFunction(() => document.querySelector("main")?.getAttribute("aria-busy") === "false");
+    await page.waitForFunction(() => document.querySelector(".wm-relationship-count b")?.textContent === "30");
+    assert.equal(await page.locator(".wm-podium-select").filter({ hasText: "서연" }).count(), 1);
 
     forceMediumScores = true;
     await page.reload();
-    await page.locator('.wm-relationship-node').first().waitFor();
-    assert.deepEqual(await page.locator('.wm-relationship-node b').allTextContents(),['79%','75%','70%','65%','61%','60%'],'60–79% participants now qualify, including the 60% boundary');
-    assert.ok((await page.locator('.wm-relationship-heading').innerText()).includes('60% 이상 상위 6명'));
+    await page.locator('.wm-podium-select').first().waitFor();
+    assert.deepEqual(await page.locator('.wm-podium-caption > b').allTextContents(), ['79%','75%','70%']);
     forceMediumScores = false;
     forceLowScores = true;
     await page.reload();
-    await page.locator('.wm-map-empty').waitFor();
-    assert.ok((await page.locator('.wm-map-empty').innerText()).includes('60% 이상'));
-    assert.equal(await page.locator('.wm-relationship-node').count(), 0);
-    assert.ok(await page.locator('.wm-participants-panel').evaluate(el => el.open), 'empty graph starts with the participant list expanded');
-    assert.equal(await page.locator('.wm-participants-content .wm-ranking-person').count(), 6);
-    await page.locator('.wm-participants-panel > summary').click();
-    assert.ok(await page.locator('.wm-participants-panel').evaluate(el => !el.open), 'the automatically opened list can still be collapsed');
+    await page.locator('.wm-podium-select').first().waitFor();
+    assert.deepEqual(await page.locator('.wm-podium-caption > b').allTextContents(), ['59%','59%','59%']);
+    assert.deepEqual(await page.locator('.wm-podium-base b').allTextContents(), ['1','1','1'], 'ties retain equal rank');
+    assert.equal(await page.locator('.wm-mate-list .wm-ranking-person').count(), 6);
     forceLowScores = false;
     ownerTopGenreKeys = ["thriller_horror", "drama_daily", "comedy"];
+    ownerNickname = "무협으로다시가보자고오오오오오오오오오오오오";
     await page.reload();
-    await page.getByRole("button", { name: "1위 스릴러·공포" }).waitFor();
+    await page.getByRole("heading", { name: "취향랭킹", exact: true }).waitFor();
+    assert.ok(requests.every(query => !new URLSearchParams(query).has("genre")), "only the complete ranking is requested");
     for (const width of [320, 390, 435]) {
       await page.setViewportSize({ width, height: 844 });
       await page.waitForFunction(value=>innerWidth===value,width);
       await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
-      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `no horizontal overflow at ${width}`);
-      const tabs = await page.locator(".wm-relationship-filters button").evaluateAll((items) => items.map((el) => ({ y: el.getBoundingClientRect().y, height: el.getBoundingClientRect().height, overflow: el.scrollWidth > el.clientWidth })));
-      assert.equal(new Set(tabs.map((tab) => tab.y)).size, 1, "all four filters stay on one row");
-      assert.ok(tabs.every((tab) => tab.height >= 44 && !tab.overflow), "long genre labels fit without clipping");
+      await page.screenshot({ path: path.join(shots, `width-${width}.png`) });
+      const overflowing = await page.evaluate(() => [...document.querySelectorAll('body *')].filter(el => {
+        const rect = el.getBoundingClientRect();
+        return rect.right > innerWidth + 1 && !el.closest('.wm-relationship-filters');
+      }).map(el => [el.className, el.getBoundingClientRect().right]));
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `no horizontal overflow at ${width}: ${JSON.stringify(overflowing)}`);
     }
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.screenshot({ path: path.join(shots, "06-top-genre-filters.png") });
+    await page.screenshot({ path: path.join(shots, "06-ranking.png") });
+    for (const count of [1, 2, 0]) {
+      participantLimit = count;
+      await page.reload();
+      await page.getByRole('heading', { name: '취향랭킹', exact: true }).waitFor();
+      assert.equal(await page.locator('.wm-podium-person').count(), count);
+      assert.equal(await page.locator('.wm-mate-list .wm-ranking-person').count(), count);
+      if (!count) await page.locator('.wm-podium-empty').waitFor();
+    }
+    participantLimit = 6;
+    await page.reload();
+    await page.locator('.wm-podium-select').first().waitFor();
+    await page.locator('.wm-podium-character img').evaluateAll(imgs => Promise.all(imgs.map(img => img.decode().catch(() => {}))));
+    await page.screenshot({ path: path.join(shots, '07-six-mates.png'), fullPage: true });
+    participantLimit = 30;
     canManage = false;
     await page.reload();
-    await page.locator(".wm-relationship-node").first().waitFor();
-    await page.locator(".wm-participants-panel > summary").click();
+    await page.locator(".wm-podium-select").first().waitFor();
     assert.equal(await page.locator(".wm-ranking-more").count(), 0);
     assert.equal(await page.locator(".wm-link-management").count(), 0);
     await page.locator(".wm-ranking-person-main").first().click();
@@ -180,9 +218,14 @@ const { chromium } = require("playwright");
     privateRanking = true;
     await page.reload();
     await page.getByRole("heading", { name: "비공개 관계도예요" }).waitFor();
-    assert.equal(await page.locator(".wm-relationship-node").count(), 0);
-    assert.equal(await page.locator(".wm-participants-panel").count(), 0);
+    assert.equal(await page.locator(".wm-podium-person").count(), 0);
+    assert.equal(await page.locator(".wm-mate-list").count(), 0);
 
+    if (process.env.MATCH_TEST_RELATIONSHIP_ONLY === "1") {
+      assert.deepEqual(errors, [], 'no client exceptions');
+      console.log(JSON.stringify({ ok: true, screenshots: shots, requests: requests.length }));
+      return;
+    }
     await page.goto(`${base}/match/result/ui-owner`);
     await page.locator(".wm-persona-image").waitFor();
     assert.ok((await page.locator(".wm-persona-image").getAttribute("src")).includes("original-v1"));
@@ -240,7 +283,7 @@ const { chromium } = require("playwright");
     await page.waitForFunction(()=>document.querySelector('.wm-personal-carousel ol').scrollLeft>20);
     await personalCdp.detach();
     const footer = page.locator("footer.wm-result-actions");
-    assert.equal(await footer.getByRole("link", { name: "내 취향 관계도" }).getAttribute("href"), "/match/c/ui-preview/ranking");
+    assert.equal(await footer.getByRole("link", { name: "내 관계도" }).getAttribute("href"), "/match/c/ui-preview/ranking");
     assert.equal(await footer.getByRole("link", { name: "내 취향 결과를 Threads에 공유" }).getAttribute("href"), "/match/share/personal?profilePublicId=ui-owner");
     for (const width of [320, 390, 435]) {
       await page.setViewportSize({ width, height: 844 });
@@ -261,7 +304,7 @@ const { chromium } = require("playwright");
         return style.paddingLeft==='0px'&&style.paddingRight==='0px'&&containerStyle.paddingLeft==='12px'&&containerStyle.paddingRight==='12px'&&el.scrollWidth<=el.clientWidth+1;
       })), 'personal recommendation reasons share the same inset without horizontal overflow');
       assert.equal(await page.locator('.wm-result-screen').evaluate(el => getComputedStyle(el).fontSize), '16px');
-      assert.equal(await page.locator('.wm-taste-tiles strong').first().evaluate(el => getComputedStyle(el).fontSize), '18px');
+      assert.equal(await page.locator('.wm-taste-tiles strong').first().evaluate(el => getComputedStyle(el).fontSize), await page.locator('.wm-result-screen').evaluate(el => getComputedStyle(el).fontSize), 'taste labels use the shared body typography');
       assert.ok(await page.locator('.wm-top-genres .match-top-stars i').evaluateAll(items => items.every(el => getComputedStyle(el).fontSize === '14px')), 'top-three stars are larger than the previous 9px');
     }
     for(const count of [1,0]){

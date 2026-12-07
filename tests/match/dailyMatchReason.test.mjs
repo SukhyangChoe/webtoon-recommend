@@ -47,3 +47,11 @@ test('daily keywords describe strongest work features without art, avoidance, ra
  assert.deepEqual(dailyWorkKeywords(null,dictionaries),[]);
  assert.deepEqual(dailyWorkKeywords({artStyleScores:{detailed_rendering:3},avoidanceTagScores:{gore:3}},dictionaries),[]);
 });
+
+
+test('a selected direction compares only its current anchors, then falls back normally when the anchor selection is cleared',()=>{
+ const target={canonicalWebtoonId:'target',mainGenre:'murim',recommendation:{tagScores:{growth:3},contentAxisScores:{combat_growth:3}}};
+ const value=input();value.recommendations=[{canonicalWebtoonId:'near',title:'가까운 작품',recommendation:target.recommendation},{canonicalWebtoonId:'chosen',title:'지금 고른 작품',recommendation:{tagScores:{growth:1,revenge:3},contentAxisScores:{martial_training:3}}}];
+ assert.equal(dailyMatchReason({...value,direction:{anchorIds:['chosen']}},target,seed,labels).referenceWork.canonicalWebtoonId,'chosen');
+ assert.equal(dailyMatchReason({...value,direction:{anchorIds:[]}},target,seed,labels).referenceWork.canonicalWebtoonId,'near');
+});

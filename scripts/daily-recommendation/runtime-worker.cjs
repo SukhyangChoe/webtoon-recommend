@@ -21,6 +21,8 @@ process.stdin.on('end', async () => {
     const { buildDailyRequest } = await import(adapterUrl.href);
     const { withDailyAvoidancePreference } = await import(new URL('avoidancePreference.mjs', adapterUrl).href);
     const { withDailyGenrePreference } = await import(new URL('genrePreference.mjs', adapterUrl).href);
+    const { withDailyDirectionPreference } = await import(new URL('directionPolicy.mjs', adapterUrl).href);
+    const { dailyPlatformKey } = await import(new URL('../../config/dailyDirection.mjs', adapterUrl).href);
     const { withDailyRelationIndex } = await import(new URL('performance.mjs', adapterUrl).href);
     const { input, questionSeed } = JSON.parse(Buffer.concat(chunks).toString('utf8'));
     chunks = [];
@@ -28,11 +30,12 @@ process.stdin.on('end', async () => {
     const prepared = require(path.join(engine, 'current_intent.cjs')).prepare(request);
     // Live catalog availability is an additional gate BEFORE retrieval/selection,
     // so removed works don't consume the three slots and suppress alternatives.
-    if (input.liveCatalog) {
-      const live = new Map(input.liveCatalog.map(item => [item.canonicalWebtoonId, item]));
+    if (input.liveCatalog || input.direction?.onlyPlatforms) {
+      const live = new Map((input.liveCatalog??context.rows).map(item => [item.canonicalWebtoonId, item]));
       prepared.review = { candidates: Object.fromEntries(context.rows.flatMap(row => {
         const current = live.get(row.canonicalWebtoonId);
-        return current && current.title === row.title && current.platform === row.platform ? [] :
+        const platformAllowed=!input.direction?.onlyPlatforms||input.direction.platformKeys.includes(dailyPlatformKey(row.platform));
+        return current && current.title === row.title && current.platform === row.platform && platformAllowed ? [] :
           [[row.canonicalWebtoonId, { public: 'REJECT', source: 'live-service-catalog',
             evidence: 'Not available with verified canonical identity in current service catalog' }]];
       })) };
@@ -42,8 +45,9 @@ process.stdin.on('end', async () => {
     const result = withDailyRelationIndex(require(path.join(relationRoot, 'content_relations_v01/semantic.cjs')),
       Object.values(require(path.join(relationRoot, 'score_relations_v021/engine.cjs')).catalog.axes),
       () => withDailyGenrePreference(require(path.join(engine, 'explicit_requirements.cjs')), questionSeed,
+      () => withDailyDirectionPreference(selector,context,input.direction??{},
       () => withDailyAvoidancePreference(selector, context, { answers: input.answers }, questionSeed,
-        () => require(path.join(engine, 'pipeline.cjs')).run(prepared, context, []))));
+        () => require(path.join(engine, 'pipeline.cjs')).run(prepared, context, [])))));
     const jointReview = require(path.join(engine, 'joint_intent.cjs')).review(result, prepared);
     if (jointReview?.status === 'NEEDS_SEMANTIC_EVIDENCE_REVIEW') throw Error('DAILY_SEMANTIC_REVIEW_REQUIRED');
     const selected = result.recommendations || [];

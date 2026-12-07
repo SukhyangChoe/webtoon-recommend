@@ -1,9 +1,11 @@
+import { usableDirectionReference } from './directionPolicy.mjs';
 import { collectionTasteSources, collectionWorkWeight } from '../../config/collectionTastePolicy.mjs';
 import { getPrimarySelectionWeights, getSettingWeights } from '../../engine/selectionPolicy.mjs';
 import { DAILY_INPUT_VERSION } from './policy.mjs';
 import { readerAvoidanceKeys } from '../../engine/avoidanceEngine.mjs';
 import { buildTasteSnapshot } from '../../engine/resultEngine.mjs';
 import { applyCollectionTaste } from '../../engine/recommendationTasteEngine.mjs';
+import { recommendationToTasteVector } from '../../engine/tasteVectorEngine.mjs';
 
 /**
  * Structured UI evidence, NOT fabricated user speech. Use original answers and
@@ -86,6 +88,17 @@ export function buildDailyRequest(input, questionSeed, context) {
     // One preference group, not nine independent votes or a hard genre gate.
     requirements.push({ id: 'webtoonfit_current_genres', canonicalKey: 'webtoonfit_current_genres', quote,
       importance: 'HIGH', mappings: [], serviceGenrePreference: genrePreference });
+  }
+  const anchors=(input.direction?.anchorIds??[]).flatMap(id=>{
+    const reference=registrations.find(item=>item.canonicalWebtoonId===id&&item.affectsTaste!==false);
+    const row=context.byId.get(id);
+    return reference&&usableDirectionReference(row?.recommendation,questionSeed)?[recommendationToTasteVector(row.recommendation,questionSeed)]:[];
+  });
+  if(anchors.length){
+    const quote='이번 추천 방향: 사용자가 고른 내 추천작을 기준으로 더 비슷한 작품을 우선';
+    lines.push(quote);
+    requirements.push({id:'webtoonfit_direction_anchors',canonicalKey:'webtoonfit_direction_anchors',quote,
+      importance:'HIGH',mappings:[],serviceAnchorVectors:anchors});
   }
   const sourceText = lines.join('\n');
   const req = {

@@ -13,9 +13,10 @@ import { readDailyPicksResponse } from '../api/dailyPicksProgress.mjs';
 import { useDailyPickProgress, type DailyPickProgressStage } from './useDailyPickProgress';
 import { isDailyRecalculationStage } from '../config/dailyPicksPresentation.mjs';
 import { useDailyPickSheet } from './useDailyPickSheet';
+import { DailyDirectionEditor, type DailyDirectionSummary } from './DailyDirectionEditor';
 
 type DailyPick = { canonicalWebtoonId: string; title: string; mainGenreLabel: string; platform: string; coverUrl: string | null; keywords?: string[]; officialUrl?: string | null; avoidanceWarnings?: AvoidanceWarning[]; matchReason?: { version: number; summary: string; labels: string[]; referenceWork?: {canonicalWebtoonId:string;title:string;labels:string[];similarityScore?:number} } };
-type DailyPicks = { publicProfileId: string; mode: 'personalized' | 'preparing'; selectionVersion: string; expiresAt?: string; retryAfterMs?: number; items: DailyPick[] };
+type DailyPicks = { publicProfileId: string; mode: 'personalized' | 'preparing'; selectionVersion: string; expiresAt?: string; retryAfterMs?: number; items: DailyPick[]; direction?: DailyDirectionSummary|null };
 const OPEN_HASH = '#daily-picks';
 const CHANGE_EVENT = 'wm-daily-picks-change';
 function comparisonParticle(title: string) {
@@ -33,6 +34,9 @@ export function DailyTastePicks({ publicProfileId, verified }: { publicProfileId
   const [data, setData] = useState<DailyPicks | null>(null);
   const [error, setError] = useState('');
   const [retry, setRetry] = useState(0);
+  const [editingDirection,setEditingDirection] = useState(false);
+  const [directionSaving,setDirectionSaving] = useState(false);
+  const [appliedDirection,setAppliedDirection] = useState<DailyDirectionSummary|null|undefined>(undefined);
   const [loadedCovers,setLoadedCovers] = useState<string[]>([]);
   const dialog = useRef<HTMLDialogElement>(null);
   const sheetBody = useRef<HTMLDivElement>(null);
@@ -40,6 +44,7 @@ export function DailyTastePicks({ publicProfileId, verified }: { publicProfileId
   const pushedEntry = useRef(false);
   const backdropPress = useRef(false);
   const loading = useRef(false);
+  const requestGeneration = useRef(0);
   const pendingSince = useRef<number | null>(null);
   const restoreScroll = useRef<number | null>(null);
   const restorePage = useRef<number | null>(null);
@@ -58,6 +63,7 @@ export function DailyTastePicks({ publicProfileId, verified }: { publicProfileId
     const changed = (event: Event) => {
       const detail = (event as CustomEvent).detail;
       if (detail?.profileId !== publicProfileId || detail.membershipChanged === false) return;
+      requestGeneration.current++;setAppliedDirection(undefined);
       pendingSince.current = null; setData(null); setError(''); setRetry(value=>value+1);
     };
     const libraryChanged = (event: Event) => { const detail=(event as CustomEvent).detail; if(detail?.tasteChanged)changed(new CustomEvent('taste',{detail:{...detail,membershipChanged:true}})); };
@@ -69,6 +75,7 @@ export function DailyTastePicks({ publicProfileId, verified }: { publicProfileId
   useEffect(() => {
     if (!verified) return;
     const controller = new AbortController();
+    const generation=++requestGeneration.current;
     let active = true;
     loading.current = true;
     async function load() {
@@ -79,20 +86,21 @@ export function DailyTastePicks({ publicProfileId, verified }: { publicProfileId
         const body = await loadWorkResource(`/api/v1/results/${encodeURIComponent(publicProfileId)}/daily-picks`, {
           headers: { 'x-match-anonymous-id': identity.anonymousId, accept: 'application/x-ndjson' }, signal: controller.signal, timeoutMs: 65000,
           parseResponse: response => readDailyPicksResponse(response, (stage: DailyPickProgressStage) => {
-            if (active && !controller.signal.aborted) {
+            if (active && generation===requestGeneration.current && !controller.signal.aborted) {
               if (isDailyRecalculationStage(stage)) setData(null);
               onProgress(stage);
             }
           }),
         }) as DailyPicks;
         if (body.publicProfileId !== publicProfileId || !['personalized', 'preparing'].includes(body.mode) || !Array.isArray(body.items)) throw new Error('INVALID_DAILY_PICKS');
-        if (active) {
+        if (active && generation===requestGeneration.current) {
           if (body.mode === 'personalized') pendingSince.current = null;
           else { pendingSince.current ??= Date.now(); onProgress('waiting'); }
           setData(body);
+          setAppliedDirection(body.direction??null);
         }
       } catch {
-        if (active && !controller.signal.aborted) {
+        if (active && generation===requestGeneration.current && !controller.signal.aborted) {
           setData(null);
           setError('작품을 불러오지 못했어요. 잠시 후 다시 시도해 주세요.');
         }
@@ -195,6 +203,7 @@ export function DailyTastePicks({ publicProfileId, verified }: { publicProfileId
     window.dispatchEvent(new Event(CHANGE_EVENT));
   }
   function commitClose() {
+    setEditingDirection(false);
     if (pushedEntry.current) { pushedEntry.current = false; window.history.back(); }
     else {
       window.history.replaceState(null, '', location.pathname + location.search);
@@ -207,9 +216,19 @@ export function DailyTastePicks({ publicProfileId, verified }: { publicProfileId
   function coverLoaded(key: string) {
     setLoadedCovers(previous => previous.includes(key) ? previous : [...previous, key]);
   }
+  function editDirection(){sheetBody.current?.scrollTo({top:0});setEditingDirection(true);show();}
+  function directionApplied(value:DailyDirectionSummary|null){
+    requestGeneration.current++;
+    setAppliedDirection(value);setEditingDirection(false);pendingSince.current=null;
+    setData(null);setError('');setRetry(value=>value+1);sheetBody.current?.scrollTo({top:0});
+  }
+  function requestClose(){if(!directionSaving)close();}
+  const activeDirection=appliedDirection===undefined?data?.direction:appliedDirection;
+  const directionSummary=activeDirection?.labels.length?activeDirection.labels.join(' · '):appliedDirection===undefined&&!data?(error?'추천 방향을 확인하지 못했어요.':'추천 방향 확인 중…'):'현재 취향 기준 · 전체 플랫폼';
 
   return <section className="wm-daily-picks" aria-label="오늘의 취향작">
-    <button ref={trigger} className="wm-daily-preview" type="button" aria-label="오늘의 취향작 열기" aria-haspopup="dialog" aria-expanded={open} aria-busy={busy} onClick={show}>
+    <div className="wm-daily-discovery-card">
+    <button ref={trigger} className="wm-daily-preview" type="button" aria-label="오늘의 취향작 열기" aria-haspopup="dialog" aria-expanded={open} aria-busy={busy} onClick={()=>{setEditingDirection(false);show();}}>
       <span className="wm-daily-preview-copy"><span className="wm-daily-eyebrow">나를 위한</span><strong>오늘의 취향작</strong>{showProgress ? <span className="wm-daily-preview-loading" role="status" aria-live="polite"><span className="wm-daily-preview-description">{loadingMessage}</span><span className="wm-daily-loading-track" aria-hidden="true"><span /></span></span> : null}{error ? <span className="wm-daily-preview-description">취향작을 불러오지 못했어요. 눌러서 확인해 주세요.</span> : null}{items.some(item => item.avoidanceWarnings?.length) ? <span className="wm-daily-preview-warning"><MatchIcon name="warning" />기피 요소가 겹치는 작품이 있어요</span> : null}</span>
       <span className="wm-daily-preview-covers" aria-hidden="true">{[0, 1, 2].map(index => {
         const item = items[index], key = item ? `${item.canonicalWebtoonId}:${item.coverUrl}` : '';
@@ -217,24 +236,28 @@ export function DailyTastePicks({ publicProfileId, verified }: { publicProfileId
       })}</span>
       <MatchIcon name="chevron" className="wm-daily-preview-arrow" />
     </button>
+    <div className="wm-daily-direction-entry"><button type="button" disabled={!verified} onClick={editDirection}><MatchIcon name="sliders"/>추천 방향</button><span>{activeDirection?.labels.length?'내가 고른 방향 적용 중':'원하는 쪽으로 골라보기'}</span></div>
+    </div>
     <dialog ref={dialog} className="wm-daily-sheet" aria-labelledby={titleId} onKeyDown={event => {
       if (event.key !== 'Tab') return;
-      const controls = event.currentTarget.querySelectorAll<HTMLElement>('a[href], button:not(:disabled)');
+      const controls = event.currentTarget.querySelectorAll<HTMLElement>('a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled)');
       const first = controls[0], last = controls[controls.length - 1];
       if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
       else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
-    }} onCancel={event => { event.preventDefault(); close(); }} onPointerDown={event => {
+    }} onCancel={event => { event.preventDefault(); requestClose(); }} onPointerDown={event => {
       const rect = event.currentTarget.getBoundingClientRect();
       backdropPress.current = event.target === event.currentTarget && (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom);
     }} onClick={event => {
       if (event.target !== event.currentTarget) return;
       const rect = event.currentTarget.getBoundingClientRect();
-      if (backdropPress.current && (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom)) close();
+      if (backdropPress.current && (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom)) requestClose();
       backdropPress.current = false;
     }}>
       <div className="wm-daily-sheet-grab" aria-hidden="true"><span /></div>
-      <header className="wm-daily-sheet-heading"><div><h2 id={titleId}>오늘의 취향작</h2></div><button className="wm-daily-close" type="button" onClick={close} aria-label="오늘의 취향작 닫기" autoFocus><MatchIcon name="close" /></button></header>
+      <header className="wm-daily-sheet-heading">{editingDirection?<button className="wm-direction-back" type="button" disabled={directionSaving} onClick={()=>setEditingDirection(false)} aria-label="추천 방향 수정 취소"><MatchIcon name="chevron" className="is-back"/></button>:null}<div><h2 id={titleId}>{editingDirection?'추천 방향':'오늘의 취향작'}</h2></div><button className="wm-daily-close" type="button" disabled={directionSaving} onClick={requestClose} aria-label="오늘의 취향작 닫기" autoFocus><MatchIcon name="close" /></button></header>
       <div ref={sheetBody} className="wm-daily-sheet-body" tabIndex={0} aria-label="오늘의 취향작 목록 스크롤">
+      {editingDirection ? <DailyDirectionEditor publicProfileId={publicProfileId} onApplied={directionApplied} onSavingChange={setDirectionSaving}/> : <>
+      <section className="wm-daily-active-direction" aria-label="적용 중인 추천 방향"><div><strong>적용 중인 추천 방향</strong><button className="wm-daily-direction-edit" type="button" onClick={editDirection}>수정</button></div><p>{directionSummary}</p></section>
       {error ? <div className="wm-daily-state" role="alert"><p>{error}</p><button type="button" onClick={() => { pendingSince.current = null; setRetry(value => value + 1); }}>다시 불러오기</button></div> : !data || data.mode === 'preparing' ? <div className="wm-daily-state" aria-busy="true">{showProgress ? <MatchLoading message={loadingMessage} /> : <div className="wm-daily-quiet-placeholder" aria-hidden="true">{[0,1,2].map(index=><span key={index}><i /><span><i /><i /></span></span>)}</div>}</div> : !items.length ? <p className="wm-daily-state">현재 보여드릴 수 있는 작품을 준비 중이에요.</p> : <ol className="wm-daily-list">{items.map(item => <li key={item.canonicalWebtoonId}>
         <div className="wm-daily-work">
           <div className="wm-daily-artwork">
@@ -256,7 +279,8 @@ export function DailyTastePicks({ publicProfileId, verified }: { publicProfileId
         <TasteAvoidanceWarning warnings={item.avoidanceWarnings ?? []} compact />
       </li>)}</ol>}
       <p className="wm-daily-sheet-note">매일 자정, 한국시간 기준으로 새로 골라요. 취향 답변이나 컬렉션의 별점·추천작을 바꾸면 바로 반영돼요.</p>
-      <button className="wm-daily-return" type="button" onClick={close}>내 결과로 돌아가기</button>
+      <button className="wm-daily-return" type="button" onClick={requestClose}>내 결과로 돌아가기</button>
+      </>}
       </div>
     </dialog>
   </section>;

@@ -4,6 +4,7 @@ import { PersonaAvatar } from "./PersonaAvatar";
 export type RelationshipPerson = {
   entryId: string; resultId: string; nickname: string; score: number; rank: number | null;
   sharedGenres: string[]; genreKey: string | null; isViewer: boolean; isReciprocal: boolean; updatedAt: string;
+  displayRank?: number;
 };
 
 const positions = [{ x: 22, y: 13 }, { x: 78, y: 13 }, { x: 15, y: 45 }, { x: 85, y: 45 }, { x: 29, y: 78 }, { x: 71, y: 78 }];

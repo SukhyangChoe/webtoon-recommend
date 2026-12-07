@@ -26,6 +26,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ chal
       limit,
       page: Number(url.searchParams.get("page") ?? 1),
       genreKey: url.searchParams.get("genre"),
+      layout: url.searchParams.get("layout") === "podium" ? "podium" : "map",
       viewerPublicProfileId: url.searchParams.get("viewerProfileId"),
       ownerManageToken: ownerToken(request),
       ownerAnonymousId: ownerAnonymousId(request),

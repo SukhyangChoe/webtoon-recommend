@@ -10,19 +10,19 @@ import { ensureAnonymousId } from "../storage/anonymousIdentity.mjs";
 import { readOwnerManageToken } from "../storage/challengeStorage.mjs";
 import { recommendationGenreLabel } from "../config/recommendationPresentation.mjs";
 import { pairArchetypeFor } from "../share/shareArchetypes.mjs";
-import { RELATIONSHIP_MIN_SCORE, RELATIONSHIP_MAX_PEOPLE } from "../engine/relationshipPolicy.mjs";
 import { MatchDialog } from "./MatchDialog";
 import { MatchIcon } from "./MatchIcon";
 import { MatchActionBar } from "./MatchActionBar";
 import { MatchCopyLinkButton } from './MatchCopyLinkButton';
 import { PersonaAvatar } from "./PersonaAvatar";
 import { PairScoreGauge } from './PairScoreGauge';
-import { RelationshipMap, type RelationshipPerson } from "./RelationshipMap";
+import type { RelationshipPerson } from "./RelationshipMap";
+import { RelationshipPodium } from "./RelationshipPodium";
 
 type RankingData = {
   challengeCode: string; ownerNickname: string; ownerGenreKey: string | null; ownerTopGenreKeys: string[]; ownerPublicProfileId?: string | null; entryCount: number;
   status: "active" | "closed" | "deleted"; rankingVisibility: "public_by_link" | "private"; canManage: boolean;
-  graphEntries: RelationshipPerson[]; entries: RelationshipPerson[]; viewerEntry: RelationshipPerson | null;
+  podiumEntries: RelationshipPerson[]; participantCount: number; entries: RelationshipPerson[]; viewerEntry: RelationshipPerson | null;
   hiddenEntries: RelationshipPerson[];
   pagination: { page: number; pageSize: number; totalItems: number; totalPages: number };
 };
@@ -37,8 +37,8 @@ function ownerHeaders(identity: Identity, json = false) {
   };
 }
 
-async function requestRanking(challengeCode: string, identity: Identity, page: number, genre: string, signal?: AbortSignal) {
-  const query = new URLSearchParams({ limit: "20", page: String(page), genre });
+async function requestRanking(challengeCode: string, identity: Identity, page: number, signal?: AbortSignal) {
+  const query = new URLSearchParams({ limit: "20", page: String(page), layout: "podium" });
   if (identity.viewerProfileId) query.set("viewerProfileId", identity.viewerProfileId);
   const controller = new AbortController();
   const abort = () => controller.abort();
@@ -60,8 +60,7 @@ export function ChallengeRankingView({ challengeCode }: { challengeCode: string 
   const [ranking, setRanking] = useState<RankingData | null>(null);
   const [loading, setLoading] = useState(true);
   const [page, setPage] = useState(1);
-  const [genre, setGenre] = useState("all");
-  const [listOpen, setListOpen] = useState(false);
+  const [listOpen, setListOpen] = useState(true);
   const [managementOpen, setManagementOpen] = useState(false);
   const [viewerProfileId, setViewerProfileId] = useState("");
   const [message, setMessage] = useState("");
@@ -92,11 +91,9 @@ export function ChallengeRankingView({ challengeCode }: { challengeCode: string 
       setViewerProfileId(viewer);
       setReplaceMode(new URLSearchParams(window.location.search).get("replace") === "1");
       try {
-        const body = await requestRanking(challengeCode, identity.current, page, genre, controller.signal);
+        const body = await requestRanking(challengeCode, identity.current, page, controller.signal);
         if (!active || version !== requestVersion.current) return;
-        if (genre !== "all" && !body.ownerTopGenreKeys?.includes(genre)) { setGenre("all"); setPage(1); return; }
         setRanking(body);
-        if (body.entryCount > 0 && !body.graphEntries.length) setListOpen(true);
         if (rankingTracked.current !== challengeCode) {
           rankingTracked.current = challengeCode;
           trackMatchEvent("wm_ranking_view", { challengeCode, entryCount: body.entryCount, viewerRank: body.viewerEntry?.rank ?? 0, canManage: body.canManage });
@@ -109,7 +106,7 @@ export function ChallengeRankingView({ challengeCode }: { challengeCode: string 
     }
     void load();
     return () => { active = false; controller.abort(); };
-  }, [challengeCode, page, genre]);
+  }, [challengeCode, page]);
 
   useEffect(() => {
     if (!menuId) return;
@@ -135,10 +132,9 @@ export function ChallengeRankingView({ challengeCode }: { challengeCode: string 
 
   async function refresh() {
     const version = ++requestVersion.current;
-    const body = await requestRanking(challengeCode, identity.current, ranking?.pagination.page ?? page, genre);
+    const body = await requestRanking(challengeCode, identity.current, ranking?.pagination.page ?? page);
     if (version === requestVersion.current) {
       setRanking(body);
-      if (body.entryCount > 0 && !body.graphEntries.length) setListOpen(true);
     }
   }
 
@@ -185,32 +181,37 @@ export function ChallengeRankingView({ challengeCode }: { challengeCode: string 
   const personalResultId = viewerProfileId || (ranking.canManage ? ranking.ownerPublicProfileId : null);
   const currentPage = ranking.pagination.page;
   const total = ranking.pagination.totalItems;
-  const shownGenres = ranking.ownerTopGenreKeys ?? [];
-  const displayEntry = (entry: RelationshipPerson, key = entry.entryId) => <div className={`wm-ranking-person${entry.isViewer ? " is-viewer" : ""}`} key={key}>
-    <button type="button" className="wm-ranking-person-main" onClick={() => openSummary(entry)} aria-label={`${entry.nickname}님과의 궁합 ${entry.score}%, 요약 보기`}>
-      <span className="wm-list-rank">{entry.rank ?? "–"}</span><PersonaAvatar genreKey={entry.genreKey} />
-      <span className="wm-ranking-person-copy"><strong>{entry.nickname}{entry.isViewer ? <small> 나</small> : null}</strong><span>{entry.genreKey ? recommendationGenreLabel(entry.genreKey) : "웹툰 취향"}</span>{entry.isReciprocal ? <small>이전에 본 궁합</small> : null}</span>
+  const podiumEntries = ranking.podiumEntries;
+  const displayMenu = (entry: RelationshipPerson) => ranking.canManage ? <div className="wm-ranking-menu"><button ref={(element) => { if (element) menuButtonRefs.current.set(entry.entryId, element); else menuButtonRefs.current.delete(entry.entryId); }} type="button" className="wm-ranking-more" aria-label={`${entry.nickname}님 관리 메뉴`} aria-haspopup="menu" aria-expanded={menuId === entry.entryId} disabled={loading || Boolean(mutating)} onClick={() => setMenuId(menuId === entry.entryId ? null : entry.entryId)}><MatchIcon name="more" /></button>
+    {menuId === entry.entryId ? <div className="wm-ranking-popover" role="menu" aria-label={`${entry.nickname}님 관리`}><span>{entry.nickname}</span><button ref={menuActionRef} type="button" role="menuitem" onBlur={(event) => { if (!event.currentTarget.closest(".wm-ranking-menu")?.contains(event.relatedTarget as Node | null)) setMenuId(null); }} onClick={() => { menuButtonRefs.current.get(entry.entryId)?.focus(); setMenuId(null); setHideCandidate(entry); }}><MatchIcon name="eyeOff" />랭킹에서 숨기기</button></div> : null}
+  </div> : null;
+  const displayEntry = (entry: RelationshipPerson, key = entry.entryId, manageable = true) => <div className={`wm-ranking-person${entry.isViewer ? " is-viewer" : ""}`} key={key}>
+    <button type="button" className="wm-ranking-person-main" disabled={loading || Boolean(mutating)} onClick={() => openSummary(entry)} aria-label={`${entry.nickname}님과의 궁합 ${entry.score}%, 요약 보기`}>
+      <span className="wm-list-rank">{entry.displayRank ?? entry.rank ?? "–"}</span><PersonaAvatar genreKey={entry.genreKey} />
+      <span className="wm-ranking-person-copy"><strong>{entry.nickname}{entry.isViewer ? <small> 나</small> : null}</strong><span>{entry.sharedGenres.length ? `함께 맞는 장르 · ${entry.sharedGenres.slice(0, 2).join(" · ")}` : entry.genreKey ? recommendationGenreLabel(entry.genreKey) : "새로운 취향"}</span>{entry.isReciprocal ? <small>이전에 본 궁합</small> : null}</span>
       <b>{entry.score}%</b>
     </button>
-    {ranking.canManage ? <div className="wm-ranking-menu"><button ref={(element) => { if (element) menuButtonRefs.current.set(entry.entryId, element); else menuButtonRefs.current.delete(entry.entryId); }} type="button" className="wm-ranking-more" aria-label={`${entry.nickname}님 관리 메뉴`} aria-haspopup="menu" aria-expanded={menuId === entry.entryId} disabled={loading || Boolean(mutating)} onClick={() => setMenuId(menuId === entry.entryId ? null : entry.entryId)}><MatchIcon name="more" /></button>
-      {menuId === entry.entryId ? <div className="wm-ranking-popover" role="menu" aria-label={`${entry.nickname}님 관리`}><span>{entry.nickname}</span><button ref={menuActionRef} type="button" role="menuitem" onBlur={(event) => { if (!event.currentTarget.closest(".wm-ranking-menu")?.contains(event.relatedTarget as Node | null)) setMenuId(null); }} onClick={() => { menuButtonRefs.current.get(entry.entryId)?.focus(); setMenuId(null); setHideCandidate(entry); }}><MatchIcon name="eyeOff" />랭킹에서 숨기기</button></div> : null}
-    </div> : <MatchIcon name="chevron" className="wm-row-chevron" />}
+    {ranking.canManage && manageable ? displayMenu(entry) : <MatchIcon name="chevron" className="wm-row-chevron" />}
   </div>;
 
   return <main className="match-page wm-relationship-page" aria-busy={loading || Boolean(mutating)}>
-    <header className="wm-relationship-heading"><h1>{ranking.ownerNickname}님의 취향 관계도</h1><p>{ranking.entryCount}명 참여 · {RELATIONSHIP_MIN_SCORE}% 이상 상위 {RELATIONSHIP_MAX_PEOPLE}명{ranking.status === "closed" ? <span className="wm-closed-badge">참여 마감</span> : null}</p></header>
+    <header className="wm-relationship-heading">
+      <div className="wm-relationship-owner-name"><strong title={ranking.ownerNickname}>{ranking.ownerNickname}</strong><span>님의</span></div>
+      <div className="wm-relationship-title-row">
+        <h1>취향랭킹</h1>
+        <span className="wm-relationship-count"><b>{ranking.entryCount}</b>명</span>
+        {ranking.status === "closed" ? <span className="wm-closed-badge">참여 마감</span> : null}
+      </div>
+    </header>
     {rankingIsPrivate ? <section className="wm-ranking-empty"><h2>비공개 관계도예요</h2><p>주인장만 전체 순위를 볼 수 있어요.</p></section> : <>
-      <nav className="wm-relationship-filters" aria-label={`${ranking.ownerNickname}님의 상위 취향 장르 필터`}><button type="button" aria-pressed={genre === "all"} disabled={loading || Boolean(mutating)} onClick={() => { setGenre("all"); setPage(1); setMenuId(null); }}>전체</button>{shownGenres.map((key, index) => <button key={key} type="button" aria-label={`${index + 1}위 ${recommendationGenreLabel(key)}`} aria-pressed={genre === key} disabled={loading || Boolean(mutating)} onClick={() => { setGenre(key); setPage(1); setMenuId(null); }}><small aria-hidden="true">{index + 1}위</small><span>{recommendationGenreLabel(key)}</span></button>)}</nav>
-      <RelationshipMap ownerNickname={ranking.ownerNickname} ownerGenreKey={ranking.ownerGenreKey} entries={ranking.graphEntries} selectedId={selected?.entryId} onSelect={openSummary} />
-      {!ranking.graphEntries.length ? <p className="wm-map-empty">{ranking.entryCount ? <>아직 궁합 {RELATIONSHIP_MIN_SCORE}% 이상인 참여자가 없어요.<br />전체 목록에서 확인해 보세요.</> : "첫 번째 궁합을 기다리고 있어요."}</p> : null}
-      <details ref={listRef} className="wm-participants-panel" open={listOpen} onToggle={(event) => { setListOpen(event.currentTarget.open); if (!event.currentTarget.open) setMenuId(null); }}>
-        <summary><MatchIcon name="users" /><strong>{genre === "all" ? "전체 참여자" : `${recommendationGenreLabel(genre)} 참여자`} <span>{total}명</span></strong>{ranking.canManage ? <small>주인장</small> : null}<MatchIcon name="down" /></summary>
-        <div className="wm-participants-content"><span className="wm-list-sort">궁합순{loading ? " · 불러오는 중…" : ""}</span>
-          {ranking.entries.length ? ranking.entries.map((entry) => displayEntry(entry)) : <p className="wm-ranking-empty-copy">아직 참여자가 없어요.</p>}
-          <nav className="wm-ranking-pagination" aria-label="참여자 목록 페이지"><span>{total ? `${(currentPage - 1) * 6 + 1}–${Math.min(currentPage * 6, total)}` : "0"} / {total}명</span><div><button type="button" aria-label="이전 참여자 페이지" disabled={currentPage <= 1 || loading || Boolean(mutating)} onClick={() => changePage(currentPage - 1)}><MatchIcon name="chevron" className="is-back" /></button><span>{currentPage} / {ranking.pagination.totalPages}</span><button type="button" aria-label="다음 참여자 페이지" disabled={currentPage >= ranking.pagination.totalPages || loading || Boolean(mutating)} onClick={() => changePage(currentPage + 1)}><MatchIcon name="chevron" /></button></div></nav>
-        </div>
-      </details>
-      {ranking.viewerEntry && !ranking.entries.some((entry) => entry.entryId === ranking.viewerEntry?.entryId) ? <section className="wm-viewer-position"><h2>내 현재 위치</h2>{displayEntry(ranking.viewerEntry, "viewer-position")}</section> : null}
+      <RelationshipPodium entries={podiumEntries} selectedId={selected?.entryId} busy={loading || Boolean(mutating)} onSelect={openSummary} />
+      {!podiumEntries.length ? <p className="wm-podium-empty">첫 번째 궁합을 기다리고 있어요.</p> : null}
+      {total > 0 ? <details ref={listRef} className="wm-mate-list" open={listOpen} onToggle={(event) => { setListOpen(event.currentTarget.open); if (!event.currentTarget.open) setMenuId(null); }}>
+        <summary><h2 id="wm-mate-list-title">전체 순위</h2>{loading ? <span className="wm-list-sort" role="status">불러오는 중…</span> : null}<MatchIcon name="down" /></summary>
+        <div className="wm-participants-content">{ranking.entries.map((entry) => displayEntry(entry))}</div>
+        {ranking.pagination.totalPages > 1 ? <nav className="wm-ranking-pagination" aria-label="참여자 목록 페이지"><span>{(currentPage - 1) * ranking.pagination.pageSize + 1}–{Math.min(currentPage * ranking.pagination.pageSize, total)} / {ranking.participantCount}명</span><div><button type="button" aria-label="이전 참여자 페이지" disabled={currentPage <= 1 || loading || Boolean(mutating)} onClick={() => changePage(currentPage - 1)}><MatchIcon name="chevron" className="is-back" /></button><span>{currentPage} / {ranking.pagination.totalPages}</span><button type="button" aria-label="다음 참여자 페이지" disabled={currentPage >= ranking.pagination.totalPages || loading || Boolean(mutating)} onClick={() => changePage(currentPage + 1)}><MatchIcon name="chevron" /></button></div></nav> : null}
+      </details> : null}
+      {ranking.viewerEntry && ![...ranking.entries, ...podiumEntries].some((entry) => entry.entryId === ranking.viewerEntry?.entryId) ? <section className="wm-viewer-position"><h2>내 현재 위치</h2>{displayEntry(ranking.viewerEntry, "viewer-position", false)}</section> : null}
     </>}
 
     {ranking.canManage ? <details className="wm-link-management" open={managementOpen || replaceMode} onToggle={(event) => setManagementOpen(event.currentTarget.open)}><summary><MatchIcon name="settings" /><strong>링크 관리</strong><MatchIcon name="down" /></summary><div className="wm-management-content">

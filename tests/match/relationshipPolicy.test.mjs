@@ -73,3 +73,53 @@ test("ties retain the original stable ranking without mutating input", () => {
   const tied = denseRankEntries([{ score: 90, createdAt: "a", entryId: "a" }, { score: 90, createdAt: "b", entryId: "b" }]);
   assert.deepEqual(selectRelationshipPage(tied).graphEntries.map((entry) => [entry.entryId, entry.rank]), [["a", 1], ["b", 1]]);
 });
+
+test("podium stays on every page and the complete list includes every participant once", () => {
+  const ranked = entries();
+  const pages = Array.from({ length: 5 }, (_, index) => selectRelationshipPage(ranked, { layout: "podium", page: index + 1 }));
+  for (const page of pages) {
+    assert.deepEqual(page.podiumEntries.map(entry => entry.entryId), ["entry-1", "entry-2", "entry-3"]);
+    assert.equal(page.participantCount, 30);
+    assert.equal(page.pagination.totalItems, 30);
+  }
+  const ids = pages.flatMap(page => page.entries).map(entry => entry.entryId);
+  assert.deepEqual(ids, ranked.map(entry => entry.entryId));
+  assert.equal(new Set(ids).size, 30);
+  assert.equal(pages.at(-1).entries.length, 6);
+});
+
+test("genre podium uses local dense ranks while retaining global ranks and input", () => {
+  const ranked = entries();
+  const before = JSON.stringify(ranked);
+  const result = selectRelationshipPage(ranked, { layout: "podium", genreKey: "ropan" });
+  assert.deepEqual(result.podiumEntries.map(entry => [entry.rank, entry.displayRank]), [[2, 1], [4, 2], [6, 3]]);
+  assert.equal(result.entries[0].displayRank, 1);
+  assert.equal(result.participantCount, 15);
+  assert.equal(result.pagination.totalItems, 15);
+  assert.ok([...result.podiumEntries, ...result.entries].every(entry => entry.genreKey === "ropan"));
+  assert.equal(JSON.stringify(ranked), before);
+});
+
+test("podium handles empty, small and low-score groups without invented participants", () => {
+  for (const count of [0, 1, 2, 3]) {
+    const result = selectRelationshipPage(entries().slice(0, count).map(entry => ({ ...entry, score: 59 })), { layout: "podium", page: 99 });
+    assert.equal(result.podiumEntries.length, count);
+    assert.equal(result.entries.length, count);
+    assert.deepEqual(result.pagination, { page: 1, pageSize: 6, totalItems: count, totalPages: 1 });
+    assert.equal(result.participantCount, count);
+  }
+  assert.equal(selectRelationshipPage(entries(), { layout: "podium", genreKey: "sports" }).podiumEntries.length, 0);
+});
+
+test("podium preserves stable ties and promotes the next visible participant after hiding", () => {
+  const tied = denseRankEntries(entries().slice(0, 5).map((entry, index) => ({ ...entry, score: index < 2 ? 90 : 80 })));
+  const result = selectRelationshipPage(tied, { layout: "podium" });
+  assert.deepEqual(result.podiumEntries.map(entry => [entry.entryId, entry.displayRank]), [["entry-1", 1], ["entry-2", 1], ["entry-3", 2]]);
+  tied[0].hiddenByOwner = true;
+  const hidden = selectRelationshipPage(tied, { layout: "podium" });
+  assert.deepEqual(hidden.podiumEntries.map(entry => entry.entryId), ["entry-2", "entry-3", "entry-4"]);
+  assert.deepEqual(hidden.entries.map(entry => entry.entryId), ["entry-2", "entry-3", "entry-4", "entry-5"]);
+  assert.equal(hidden.participantCount, 4);
+  const removedPage = selectRelationshipPage(entries().slice(0, 6), { layout: "podium", page: 2 });
+  assert.equal(removedPage.pagination.page, 1);
+});

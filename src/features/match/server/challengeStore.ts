@@ -847,7 +847,7 @@ export async function getPublicPairResult(challengeCode: string, resultId: strin
   };
 }
 
-export async function getChallengeRanking(input: { challengeCode: string; limit?: number; page?: number; genreKey?: string | null; viewerPublicProfileId?: string | null; ownerManageToken?: string | null; ownerAnonymousId?: string | null }) {
+export async function getChallengeRanking(input: { challengeCode: string; limit?: number; page?: number; genreKey?: string | null; layout?: "map" | "podium"; viewerPublicProfileId?: string | null; ownerManageToken?: string | null; ownerAnonymousId?: string | null }) {
   const challenge = await findChallenge(input.challengeCode);
   if (!challenge) return null;
 
@@ -870,7 +870,7 @@ export async function getChallengeRanking(input: { challengeCode: string; limit?
   };
 
   if (challenge.rankingVisibility === "private" && !canManage) {
-    return { ...base, top20: [], viewerEntry: null, hiddenEntries: [], ownerGenreKey: null, ownerTopGenreKeys: [], graphEntries: [], entries: [], pagination: { page: 1, pageSize: 6, totalItems: 0, totalPages: 1 } };
+    return { ...base, top20: [], viewerEntry: null, hiddenEntries: [], ownerGenreKey: null, ownerTopGenreKeys: [], graphEntries: [], podiumEntries: [], participantCount: 0, entries: [], pagination: { page: 1, pageSize: 6, totalItems: 0, totalPages: 1 } };
   }
 
   const current = await currentChallengeState(challenge, allEntries);
@@ -898,12 +898,13 @@ export async function getChallengeRanking(input: { challengeCode: string; limit?
   const relationship = selectRelationshipPage(publicEntries, {
     page: input.page ?? 1,
     genreKey: input.genreKey && Object.hasOwn(genreLabels, input.genreKey) ? input.genreKey : "all",
+    layout: input.layout,
   });
 
   return {
     ...base,
     top20: window.top20.map(withPersona),
-    viewerEntry: publicEntries.find((entry) => entry.isViewer && !relationship.entries.some((item: { entryId: string }) => item.entryId === entry.entryId)) ?? null,
+    viewerEntry: publicEntries.find((entry) => entry.isViewer && ![...relationship.entries, ...(input.layout === "podium" ? relationship.podiumEntries : [])].some((item: { entryId: string }) => item.entryId === entry.entryId)) ?? null,
     hiddenEntries,
     ownerGenreKey: genreKeyFor(challenge.ownerSnapshotId),
     ownerTopGenreKeys: relationshipGenreKeys(snapshots[challenge.ownerSnapshotId]?.displayGenres),

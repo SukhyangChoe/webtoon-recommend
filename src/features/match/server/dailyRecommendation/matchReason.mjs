@@ -17,7 +17,8 @@ export function dailyMatchReason(input, work, seed, { tagLabels, contentLabels }
   const current = applyCollectionTaste(original, collectionTasteSources(input), seed);
   const labels = [...new Set(sharedFitReasons(current.tasteVector, work.recommendation, tagLabels, contentLabels).map(item => item.label))];
   const genre = current.tasteVector?.genreScores?.[work.mainGenre] > 0 ? recommendationGenreLabel(work.mainGenre) : null;
-  const referenceWork = closestReferenceWork(input.recommendations, work, seed, tagLabels, contentLabels);
+  const references=input.direction?.anchorIds?.length?input.recommendations.filter(item=>input.direction.anchorIds.includes(item.canonicalWebtoonId)):input.recommendations;
+  const referenceWork = closestReferenceWork(references, work, seed, tagLabels, contentLabels);
   const summary = referenceWork
     ? `내 추천작 ‘${referenceWork.title}’${referenceWork.labels.length ? `와 ${referenceWork.labels.map(label=>`‘${label}’`).join(' · ')} 요소가 닮았어요.` : '와 이야기·소재·작화의 구성이 가장 가까워요.'}`
     : labels.length

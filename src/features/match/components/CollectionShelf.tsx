@@ -36,7 +36,7 @@ export function CollectionShelf({ items, onEdit, onRemove, disabled, onAdd, init
     if (!stage || !count) return;
     const slots = Array.from(stage.children) as HTMLElement[];
     let frame = 0, timer: ReturnType<typeof setTimeout> | undefined, motion = 0;
-    let step = 52, width = 210, suppressUntil = 0, keyboardNavigation = false;
+    let step = 116, width = 210, suppressUntil = 0, keyboardNavigation = false, nativeTouch = false, touchStartLeft = 0;
     let gesture: { id: number; x: number; y: number; left: number; lastX: number; at: number; velocity: number; dragging: boolean } | null = null;
     const paint = () => {
       const raw = stage.scrollLeft / step;
@@ -61,7 +61,7 @@ export function CollectionShelf({ items, onEdit, onRemove, disabled, onAdd, init
       stage.scrollLeft = left; paint();
     };
     const settle = () => {
-      if (gesture || motion || count < 2) return;
+      if (gesture || nativeTouch || motion || count < 2) return;
       const raw = stage.scrollLeft / step, index = Math.round(raw);
       if (Math.abs(raw - index) > .01) { animate(index * step); return; }
       if (index < count) jump((index + count) * step);
@@ -84,13 +84,15 @@ export function CollectionShelf({ items, onEdit, onRemove, disabled, onAdd, init
     const scroll = () => { cancelAnimationFrame(frame); frame = requestAnimationFrame(paint); clearTimeout(timer); timer = setTimeout(settle, 160); };
     const resize = () => {
       const style = getComputedStyle(stage);
-      step = parseFloat(style.getPropertyValue('--collection-step')) || 52;
+      step = parseFloat(style.getPropertyValue('--collection-step')) || 116;
       width = parseFloat(style.getPropertyValue('--collection-cover')) || 210;
       const index = Math.max(0, latest.current.findIndex(item => item.canonicalWebtoonId === selectedRef.current));
       jump(((count > 1 ? count : 0) + index) * step);
     };
     const down = (event: PointerEvent) => {
-      if (!event.isPrimary || event.button !== 0 || count < 2) return;
+      // Touch uses native scrolling/inertia. Pointer-capturing fingers competes
+      // with mobile panning, especially when a swipe is slightly diagonal.
+      if (event.pointerType === 'touch' || !event.isPrimary || event.button !== 0 || count < 2) return;
       cancelAnimationFrame(motion); motion = 0; clearTimeout(timer);
       gesture = { id: event.pointerId, x: event.clientX, y: event.clientY, left: stage.scrollLeft, lastX: event.clientX, at: performance.now(), velocity: 0, dragging: false };
     };
@@ -104,9 +106,9 @@ export function CollectionShelf({ items, onEdit, onRemove, disabled, onAdd, init
       }
       event.preventDefault();
       const now = performance.now();
-      gesture.velocity = -(event.clientX - gesture.lastX) * .45 / Math.max(now - gesture.at, 1);
+      gesture.velocity = -(event.clientX - gesture.lastX) / Math.max(now - gesture.at, 1);
       gesture.lastX = event.clientX; gesture.at = now;
-      stage.scrollLeft = gesture.left - dx * .45;
+      stage.scrollLeft = gesture.left - dx;
     };
     const finish = (event: PointerEvent) => {
       if (!gesture || gesture.id !== event.pointerId) return;
@@ -132,8 +134,22 @@ export function CollectionShelf({ items, onEdit, onRemove, disabled, onAdd, init
       event.preventDefault(); keyboardNavigation = true; animate((Math.round(stage.scrollLeft / step) + (event.key === 'ArrowRight' ? 1 : -1)) * step);
     };
     const wheel = () => { cancelAnimationFrame(motion); motion = 0; clearTimeout(timer); timer = setTimeout(settle, 160); };
+    const touchStart = () => {
+      nativeTouch = true; touchStartLeft = stage.scrollLeft;
+      cancelAnimationFrame(motion); motion = 0; clearTimeout(timer);
+    };
+    const touchEnd = (event: TouchEvent) => {
+      if (event.touches.length) return;
+      nativeTouch = false;
+      if (Math.abs(stage.scrollLeft - touchStartLeft) > 3) suppressUntil = performance.now() + 350;
+      // Native momentum continues to emit scroll events, postponing this until
+      // it slows down. Never snap while a finger is still resting on the rail.
+      clearTimeout(timer); timer = setTimeout(settle, 180);
+    };
     const preventDrag = (event: DragEvent) => event.preventDefault();
     stage.addEventListener('scroll', scroll, { passive: true }); stage.addEventListener('scrollend', settle);
+    stage.addEventListener('touchstart', touchStart, { passive: true });
+    stage.addEventListener('touchend', touchEnd, { passive: true }); stage.addEventListener('touchcancel', touchEnd, { passive: true });
     stage.addEventListener('pointerdown', down); stage.addEventListener('pointermove', move, { passive: false });
     stage.addEventListener('pointerup', finish); stage.addEventListener('pointercancel', finish);
     stage.addEventListener('click', click, true); stage.addEventListener('keydown', key); stage.addEventListener('dragstart', preventDrag);
@@ -142,6 +158,7 @@ export function CollectionShelf({ items, onEdit, onRemove, disabled, onAdd, init
     return () => {
       cancelAnimationFrame(frame); cancelAnimationFrame(motion); clearTimeout(timer); observer.disconnect();
       stage.removeEventListener('scroll', scroll); stage.removeEventListener('scrollend', settle);
+      stage.removeEventListener('touchstart', touchStart); stage.removeEventListener('touchend', touchEnd); stage.removeEventListener('touchcancel', touchEnd);
       stage.removeEventListener('pointerdown', down); stage.removeEventListener('pointermove', move);
       stage.removeEventListener('pointerup', finish); stage.removeEventListener('pointercancel', finish);
       stage.removeEventListener('click', click, true); stage.removeEventListener('keydown', key); stage.removeEventListener('dragstart', preventDrag);

@@ -61,7 +61,7 @@
 }
 .match-module.match-cyan :is(.wm-participants-panel summary > strong, .wm-link-management summary > strong, .wm-relationship-owner > strong, .wm-ranking-person-main > b) { font-size: var(--wm-font-body); }
 .match-module.match-cyan :is(.wm-relationship-owner > span:last-child, .wm-relationship-node > span:last-child, .wm-participants-panel > summary > small, .wm-closed-badge, .wm-list-sort) { font-size: var(--wm-font-caption); }
-.match-module.match-cyan .wm-relationship-filters button { font-size: var(--wm-font-secondary); white-space: normal; overflow-wrap: anywhere; line-height: 1.4; }
+.match-module.match-cyan .wm-relationship-filters button { font-size: var(--wm-font-secondary); white-space: nowrap; line-height: 1.4; }
 .match-module.match-cyan .wm-relationship-filters small { font-size: var(--wm-font-caption); }
 .wm-dialog :is(.wm-pair-summary h2, .wm-hide-confirm h2) { font-size: var(--wm-font-section); line-height: 1.5; }
 .wm-dialog :is(.wm-pair-summary header p, .wm-pair-summary-genres > span, .wm-pair-summary-genres b, .wm-pair-summary-genres p, .wm-private-pair-note, .wm-hide-confirm p) { font-size: var(--wm-font-body); line-height: 1.6; }
@@ -256,7 +256,7 @@
 .match-module.match-cyan :is(.wm-ranking-empty h2, .wm-viewer-position h2) {
   font-size:var(--wm-font-section);
 }
-.match-module.match-cyan .wm-relationship-filters button { min-height:64px; }
+.match-module.match-cyan .wm-relationship-filters button { min-height:44px; }
 .match-module.match-cyan .wm-share-page h1 { font-size:var(--wm-font-page); }
 /* Long collections and nicknames wrap within the mobile canvas. */
 .match-module.match-cyan :is(.wm-panel-heading h2, .wm-search-dropdown-heading h3,
