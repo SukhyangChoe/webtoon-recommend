@@ -9,3 +9,9 @@ export const TEST_HELP_COPY = Object.freeze({
   wm_genre_recovery_01: '가장 가까운 장르 1개 선택',
 });
 export const DUEL_HELP_COPY = '선호 장면 선택 · 복수 선택 가능';
+// Keep the scoring seed and saved answer keys intact; compact copy fits mobile segments.
+export const GENRE_CHOICE_COPY = Object.freeze({
+  high: '일단 봄',
+  medium: '골라 봄',
+  low: '잘 안 봄',
+});

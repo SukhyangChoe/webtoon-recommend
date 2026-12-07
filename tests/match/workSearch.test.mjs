@@ -88,3 +88,22 @@ test('search API keeps recommendation management as the default and exposes cata
  assert.equal(page.headers.get('cache-control'),'public, max-age=0, s-maxage=60');
  for(const invalid of ['page=-1','page=1.5','page=0','page=10001','scope=unknown','q='+ 'a'.repeat(101)])assert.equal((await request(invalid)).status,400);
 });
+
+test('title search ignores commas on both sides without stripping literal search wildcards',async()=>{
+ const statements=[];
+ const store=load('../../src/features/match/server/webtoonCatalogStore.ts',{'server-only':{},'./database':{getMatchDatabase:()=>async(strings,...values)=>{statements.push({sql:strings.join('?'),values});return [];}},'./recommendationCommentStore':{}});
+ for(const query of ['언니, 이번','언니이번','언니，이번','언니、이번','언니\t이번']){
+  assert.equal(store.compactWebtoonTitle(query),'언니이번');
+  await store.searchCatalogWebtoons(query);
+  await store.searchWebtoons(query);
+ }
+ assert.equal(store.compactWebtoonTitle(' A, B%_\\ '),'ab%_\\');
+ assert.ok(statements.length>=2);
+ for(const statement of statements){
+  assert.match(statement.sql,/regexp_replace\(normalized_title, '\[\[:space:\],，、\]', '', 'g'\)/);
+  assert.ok(statement.values.includes('%언니이번%'));
+ }
+ const before=statements.length;
+ assert.deepEqual(Array.from((await store.searchCatalogWebtoons(' ,，、 ')).items),[]);
+ assert.equal(statements.length,before,'commas alone do not search the entire catalog');
+});

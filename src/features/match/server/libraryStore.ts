@@ -19,6 +19,7 @@ async function owner(sql: TransactionSql, publicProfileId:string, anonymousId:st
 // Strictly owner-only; public recommendation reads never select this table's
 // private memo, personal rating, progress, or optional impressions.
 export async function getLibrary(publicProfileId:string,anonymousId:string,query='') {
+  const compact=query.normalize('NFC').trim().replace(/[\s,，、]/gu,'').toLocaleLowerCase('ko-KR');
   return getMatchDatabase().begin(async sql=>{
     const profileId=await owner(sql,publicProfileId,anonymousId);
     const rows=await sql`select l.*,w.title,w.platform,w.main_genre,w.raw_data->'recommendation' as highlight_recommendation,
@@ -30,7 +31,7 @@ export async function getLibrary(publicProfileId:string,anonymousId:string,query
       left join public.webtoon_details d using(canonical_webtoon_id)
       left join public.match_recommendation_comments c on c.author_profile_id=l.profile_id and c.canonical_webtoon_id=l.canonical_webtoon_id and c.deleted_at is null
       where l.profile_id=${profileId}::uuid and public.webtoon_is_public_safe(w.raw_data)
-        and ( ${query.trim()}='' or strpos(replace(lower(w.title),' ',''),${query.normalize('NFC').trim().replace(/\s/g,'').toLocaleLowerCase('ko-KR')})>0 )
+        and ( ${query.trim()}='' or (${compact}<>'' and strpos(regexp_replace(lower(w.title),'[[:space:],，、]','','g'),${compact})>0) )
       order by l.updated_at desc,l.canonical_webtoon_id`;
     return rows.map(row=>({canonicalWebtoonId:String(row.canonical_webtoon_id),title:String(row.title),platform:String(row.platform),mainGenre:String(row.main_genre),
       coverUrl:safeWorkCoverUrl(row.cover_url),introduction:row.introduction as string|null,

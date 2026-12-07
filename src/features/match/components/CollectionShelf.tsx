@@ -35,29 +35,46 @@ export function CollectionShelf({ items, onEdit, onRemove, disabled, onAdd, init
     const stage = rail.current, count = latest.current.length;
     if (!stage || !count) return;
     const slots = Array.from(stage.children) as HTMLElement[];
+    const buttons = slots.map((slot, index) => {
+      slot.style.zIndex = String(20 + index);
+      const button = slot.firstElementChild as HTMLButtonElement;
+      button.tabIndex = -1;
+      button.setAttribute('aria-current', 'false');
+      return button;
+    });
+    const supportsScrollEnd = 'onscrollend' in stage;
     let frame = 0, timer: ReturnType<typeof setTimeout> | undefined, motion = 0;
     let step = 116, width = 210, suppressUntil = 0, keyboardNavigation = false, nativeTouch = false, touchStartLeft = 0;
+    let currentIndex = -1, measuredWidth = -1, measuredHeight = -1;
     let gesture: { id: number; x: number; y: number; left: number; lastX: number; at: number; velocity: number; dragging: boolean } | null = null;
     const paint = () => {
       const raw = stage.scrollLeft / step;
       const frames = collectionShelfFrames(slots.length, raw, width, step);
       frames.forEach((value, index) => {
-        const slot = slots[index], button = slot.firstElementChild as HTMLButtonElement;
-        button.style.transform = `translateX(calc(-50% + ${value.x}px)) translateY(${value.y}px) rotate(${value.rotation}deg) scale(${value.scale})`;
-        slot.style.zIndex = String(20 + index);
-        button.style.opacity = value.visible ? '1' : '0';
+        const button = buttons[index], visible = String(value.visible);
+        if (button.dataset.visible !== visible) {
+          button.dataset.visible = visible;
+          button.setAttribute('aria-hidden', String(!value.visible));
+        }
+        // Only the five or six visible covers need new transforms/layers.
+        if (!value.visible) return;
+        button.style.transform = `translate3d(calc(-50% + ${value.x}px), ${value.y}px, 0) rotate(${value.rotation}deg) scale(${value.scale})`;
         button.style.setProperty('--collection-cover-opacity', String(value.opacity));
-        button.style.pointerEvents = value.visible ? 'auto' : 'none';
-        const current = index === Math.round(raw);
-        button.tabIndex = current ? 0 : -1;
-        button.setAttribute('aria-current', String(current));
-        button.setAttribute('aria-hidden', String(!value.visible));
       });
-      const id = latest.current[((Math.round(raw) % count) + count) % count]?.canonicalWebtoonId;
+      const nextIndex = Math.round(raw);
+      if (nextIndex !== currentIndex) {
+        if (buttons[currentIndex]) { buttons[currentIndex].tabIndex = -1; buttons[currentIndex].setAttribute('aria-current', 'false'); }
+        if (buttons[nextIndex]) { buttons[nextIndex].tabIndex = 0; buttons[nextIndex].setAttribute('aria-current', 'true'); }
+        currentIndex = nextIndex;
+      }
+    };
+    const selectCurrent = () => {
+      const index = Math.round(stage.scrollLeft / step);
+      const id = latest.current[((index % count) + count) % count]?.canonicalWebtoonId;
       if (id && id !== selectedRef.current) { selectedRef.current = id; setSelectedId(id); setMenu(false); }
     };
     const jump = (left: number) => {
-      cancelAnimationFrame(motion); motion = 0;
+      cancelAnimationFrame(motion); motion = 0; cancelAnimationFrame(frame); frame = 0;
       stage.scrollLeft = left; paint();
     };
     const settle = () => {
@@ -66,10 +83,12 @@ export function CollectionShelf({ items, onEdit, onRemove, disabled, onAdd, init
       if (Math.abs(raw - index) > .01) { animate(index * step); return; }
       if (index < count) jump((index + count) * step);
       else if (index >= 2 * count) jump((index - count) * step);
+      // Changing long captions during a finger/fling gesture reflows the page.
+      selectCurrent();
       if (keyboardNavigation) { keyboardNavigation = false; (slots[Math.round(stage.scrollLeft / step)]?.firstElementChild as HTMLButtonElement)?.focus({ preventScroll: true }); }
     };
     const animate = (left: number, velocity = 0) => {
-      cancelAnimationFrame(motion); clearTimeout(timer);
+      cancelAnimationFrame(motion); clearTimeout(timer); cancelAnimationFrame(frame); frame = 0;
       const start = stage.scrollLeft, target = Math.max(0, Math.min((slots.length - 1) * step, left));
       if (matchMedia('(prefers-reduced-motion: reduce)').matches) { jump(target); settle(); return; }
       const started = performance.now();
@@ -81,13 +100,25 @@ export function CollectionShelf({ items, onEdit, onRemove, disabled, onAdd, init
       };
       motion = requestAnimationFrame(tick);
     };
-    const scroll = () => { cancelAnimationFrame(frame); frame = requestAnimationFrame(paint); clearTimeout(timer); timer = setTimeout(settle, 160); };
+    const queueSettle = () => {
+      clearTimeout(timer);
+      // Native scrollend includes momentum; a short timer can interrupt a fling.
+      if (!supportsScrollEnd) timer = setTimeout(settle, 240);
+    };
+    const scroll = () => {
+      if (motion) return; // The spring already paints once per animation frame.
+      if (!frame) frame = requestAnimationFrame(() => { frame = 0; paint(); });
+      queueSettle();
+    };
     const resize = () => {
+      if (stage.clientWidth === measuredWidth && stage.clientHeight === measuredHeight) return;
+      measuredWidth = stage.clientWidth; measuredHeight = stage.clientHeight;
       const style = getComputedStyle(stage);
       step = parseFloat(style.getPropertyValue('--collection-step')) || 116;
       width = parseFloat(style.getPropertyValue('--collection-cover')) || 210;
       const index = Math.max(0, latest.current.findIndex(item => item.canonicalWebtoonId === selectedRef.current));
       jump(((count > 1 ? count : 0) + index) * step);
+      selectCurrent();
     };
     const down = (event: PointerEvent) => {
       // Touch uses native scrolling/inertia. Pointer-capturing fingers competes
@@ -133,7 +164,7 @@ export function CollectionShelf({ items, onEdit, onRemove, disabled, onAdd, init
       if (count < 2 || !['ArrowLeft', 'ArrowRight'].includes(event.key)) return;
       event.preventDefault(); keyboardNavigation = true; animate((Math.round(stage.scrollLeft / step) + (event.key === 'ArrowRight' ? 1 : -1)) * step);
     };
-    const wheel = () => { cancelAnimationFrame(motion); motion = 0; clearTimeout(timer); timer = setTimeout(settle, 160); };
+    const wheel = () => { cancelAnimationFrame(motion); motion = 0; queueSettle(); };
     const touchStart = () => {
       nativeTouch = true; touchStartLeft = stage.scrollLeft;
       cancelAnimationFrame(motion); motion = 0; clearTimeout(timer);
@@ -142,9 +173,9 @@ export function CollectionShelf({ items, onEdit, onRemove, disabled, onAdd, init
       if (event.touches.length) return;
       nativeTouch = false;
       if (Math.abs(stage.scrollLeft - touchStartLeft) > 3) suppressUntil = performance.now() + 350;
-      // Native momentum continues to emit scroll events, postponing this until
-      // it slows down. Never snap while a finger is still resting on the rail.
-      clearTimeout(timer); timer = setTimeout(settle, 180);
+      queueSettle();
+      // A tap can interrupt a spring without producing a new native scrollend.
+      if (Math.abs(stage.scrollLeft - touchStartLeft) <= 3) timer = setTimeout(settle, 180);
     };
     const preventDrag = (event: DragEvent) => event.preventDefault();
     stage.addEventListener('scroll', scroll, { passive: true }); stage.addEventListener('scrollend', settle);

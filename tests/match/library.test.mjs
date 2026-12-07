@@ -42,6 +42,15 @@ test('library reads authenticate ownership before selecting any private notes',a
  const denied=fixture({isOwner:false});await assert.rejects(()=>denied.store.getLibrary('p','wrong'),/RESULT_OWNER_MISMATCH/);assert.equal(denied.queries.length,1);
  const {store}=fixture();const [item]=await store.getLibrary('p','owner');assert.equal(item.rating,4.5);assert.equal(item.privateMemo,'나만의 비밀');assert.equal(item.privateMemoTitle,'비공개 제목');assert.equal(item.recommendationComment,'이전 후기');assert.deepEqual([...item.highlightOptions],['성장 과정','전투 연출','작화']);assert.equal(Object.hasOwn(item,'highlight_recommendation'),false);assert.equal(Object.hasOwn(item,'recommendationVector'),false);
 });
+test('collection search ignores commas just like catalog search and keeps owner scoping',async()=>{
+ const {store,queries}=fixture();
+ await store.getLibrary('p','owner',' 언니， 이번 ');
+ const search=queries.find(({query})=>query.includes('from public.match_library_entries')&&query.includes('left join'));
+ assert.match(search.query,/l\.profile_id=\?::uuid/);
+ assert.match(search.query,/regexp_replace\(lower\(w\.title\),'\[\[:space:\],，、\]','','g'\)/);
+ assert.deepEqual(search.values.slice(-2),['언니이번','언니이번']);
+ assert.match(search.query,/\?<>''/,'punctuation-only queries cannot match every collection entry');
+});
 test('library saves share the canonical public review and never send private memo into recommendation comments',async()=>{
  const {store,comments,queries}=fixture();await store.saveLibrary({...input,record:{rating:4,privateMemo:'누구에게도 공개하지 않을 메모',privateMemoTitle:'비공개 제목',enjoyment:{story:1}},recommendationComment:'공개 후기'});
  assert.equal(comments.length,1);assert.deepEqual(comments[0],['owner','work','공개 후기']);

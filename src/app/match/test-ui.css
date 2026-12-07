@@ -15,7 +15,7 @@
 }
 .match-module.match-cyan .match-genre-pictogram { display: block; width: 30px; height: 30px; }
 .match-module.match-cyan .match-segmented { background: var(--match-ui-soft); }
-.match-module.match-cyan .match-segmented button { color: var(--match-ui-accentInk); }
+.match-module.match-cyan .match-segmented button { color: var(--match-ui-accentInk); white-space:nowrap; }
 .match-module.match-cyan .match-segmented button.is-selected {
   border-color: var(--match-ui-accent);
   background: #fff;

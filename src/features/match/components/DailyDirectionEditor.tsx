@@ -60,13 +60,13 @@ export function DailyDirectionEditor({publicProfileId,onApplied,onSavingChange}:
       <p className="wm-direction-help">내 추천작 중 지금 더 끌리는 작품을 골라요.</p></section>
       <section><header><h3>이 플랫폼 위주로</h3><span>선택</span></header><div className="wm-direction-chips">{options.platforms.map(item=><button type="button" key={item.key} aria-pressed={preferences.platformKeys.includes(item.key)} onClick={()=>toggle('platformKeys',item.key,8)}>{item.label}</button>)}</div>
       <label className="wm-direction-check"><input type="checkbox" checked={preferences.onlyPlatforms} disabled={!preferences.platformKeys.length} onChange={e=>setPreferences(value=>({...value,onlyPlatforms:e.target.checked}))}/>선택한 플랫폼에서만 추천받기</label></section>
-      <section><header><h3>요즘은 덜 보고 싶어요</h3><span>선택 · 최대 6개</span></header>
+      <section><header><h3 className="wm-direction-less-title"><MatchIcon name="ban"/>요즘은 덜 보고 싶어요</h3><span>선택 · 최대 6개</span></header>
       {expanded?<div className="wm-direction-search"><input aria-label="덜 보고 싶은 요소 찾기" value={query} onChange={e=>setQuery(e.target.value)} placeholder="소재나 이야기 요소 찾기"/></div>:null}
-      <div className="wm-direction-chips is-less">{choices.map(item=><button type="button" key={item.key} aria-pressed={preferences.lessKeys.includes(item.key)} onClick={()=>toggle('lessKeys',item.key,6)}>{preferences.lessKeys.includes(item.key)?'− ':''}{item.label}</button>)}</div>
+      <div className="wm-direction-chips is-less">{choices.map(item=><button type="button" key={item.key} aria-pressed={preferences.lessKeys.includes(item.key)} onClick={()=>toggle('lessKeys',item.key,6)}>{preferences.lessKeys.includes(item.key)?<MatchIcon name="ban"/>:null}{item.label}</button>)}</div>
       {!expanded?<button type="button" className="wm-direction-more" onClick={()=>setExpanded(true)}>다른 요소 찾기 <MatchIcon name="search"/></button>:<div>{!choices.length?<p className="wm-direction-help">일치하는 요소가 없어요.</p>:null}<button type="button" className="wm-direction-more" onClick={()=>{setExpanded(false);setQuery('');}}>접기</button></div>}
       <p className="wm-direction-help">평소 취향은 유지하고, 이번 추천에서 덜 골라요.</p></section>
       <div className="wm-direction-editor-footer"><label className="wm-direction-check"><input type="checkbox" checked={preferences.remember} onChange={e=>setPreferences(value=>({...value,remember:e.target.checked}))}/>바꾸기 전까지 계속 적용</label>
-      <div className="wm-direction-save-row"><button type="button" className="match-button match-button--secondary wm-direction-reset" onClick={()=>{setPreferences(emptyDailyDirection());setError('');}}>초기화</button><button type="button" className="match-button wm-direction-apply" aria-label="이 방향으로 다시 고르기" onClick={()=>void apply()}>{saving?'저장 중…':'다시 고르기'}</button></div></div>
+      <div className="wm-direction-save-row"><button type="button" className="match-button match-button--secondary wm-direction-reset" onClick={()=>{setPreferences(emptyDailyDirection());setError('');}}>초기화</button><button type="button" className="match-button wm-direction-apply" aria-label={saving?'추천 조건 저장 중':'이 조건으로 추천받기'} onClick={()=>void apply()}>{saving?'저장 중…':'추천받기'}</button></div></div>
     </fieldset>
     {error?<p className="wm-direction-error" role="alert">{error}</p>:null}
   </div>;

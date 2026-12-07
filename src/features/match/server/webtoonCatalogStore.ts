@@ -136,7 +136,7 @@ export function normalizeWebtoonTitle(value: string) {
 }
 
 export function compactWebtoonTitle(value: string) {
-  return normalizeWebtoonTitle(value).replaceAll(" ", "");
+  return normalizeWebtoonTitle(value).replace(/[ ,，、]/gu, "");
 }
 
 export async function searchWebtoons(query: string, limit = 20) {
@@ -154,7 +154,7 @@ async function searchCatalogPage(query: string, eligibleOnly: boolean, pageSize:
   const compact = compactWebtoonTitle(query);
   if (compact.length < 1) return { items: [], hasMore: false };
   if (normalized.length > 100 || !Number.isInteger(page) || page < 1 || page > 10000) throw new Error('INVALID_WEBTOON_SEARCH');
-  const cacheKey = `paged:highlights-v1:${CATALOG_ACCESS_POLICY_VERSION}:${eligibleOnly}:${normalized}:${pageSize}:${page}`;
+  const cacheKey = `paged:comma-insensitive-v2:${CATALOG_ACCESS_POLICY_VERSION}:${eligibleOnly}:${normalized}:${pageSize}:${page}`;
   const cached = searchCache.get(cacheKey);
   if (cached && cached.expiresAt > Date.now()) return { items: cached.items, hasMore: cached.hasMore };
   const literal = (value: string) => value.replace(/[\\%_]/g, '\\$&');
@@ -171,14 +171,14 @@ async function searchCatalogPage(query: string, eligibleOnly: boolean, pageSize:
       and (${eligibleOnly} = false or recommendation_eligible = true)
       and (
         normalized_title like ${`%${literal(normalized)}%`}
-        or replace(normalized_title, ' ', '') like ${`%${literal(compact)}%`}
+        or regexp_replace(normalized_title, '[[:space:],，、]', '', 'g') like ${`%${literal(compact)}%`}
       )
     order by
       case
         when normalized_title = ${normalized} then 0
-        when replace(normalized_title, ' ', '') = ${compact} then 1
+        when regexp_replace(normalized_title, '[[:space:],，、]', '', 'g') = ${compact} then 1
         when normalized_title like ${`${literal(normalized)}%`} then 2
-        when replace(normalized_title, ' ', '') like ${`${literal(compact)}%`} then 3
+        when regexp_replace(normalized_title, '[[:space:],，、]', '', 'g') like ${`${literal(compact)}%`} then 3
         else 4
       end,
       char_length(normalized_title) asc,

@@ -13,7 +13,7 @@ import { getSettingWeights, needsGenreRecovery, normalizeSettingSelection, promo
 
 import { MatchQuestionLayout as QuestionShell, MatchNavigation as Navigation } from "./MatchUI";
 import { GenrePictogram } from './GenrePictogram';
-import { DUEL_HELP_COPY } from '../config/testPresentation.mjs';
+import { DUEL_HELP_COPY, GENRE_CHOICE_COPY } from '../config/testPresentation.mjs';
 
 type Screen =
   | { type: "genre"; page: 1 | 2 }
@@ -92,7 +92,7 @@ export function MatchQuestionScreen({ screen }: { screen: Screen }) {
               <span className="match-genre-card__visual" aria-hidden="true"><GenrePictogram genre={genreKey} /></span>
               <div><h2>{genre.displayLabel}</h2><p>{genre.shortScope}</p></div>
               <div className="match-segmented" aria-label={`${genre.displayLabel} 선택`}>
-                {choices.map((choice) => <button key={choice.choiceKey} type="button" aria-pressed={genreAnswers[genreKey] === choice.choiceKey} className={genreAnswers[genreKey] === choice.choiceKey ? "is-selected" : ""} onClick={() => { trackAnswer(`${question.questionId}:${genreKey}`, choice.choiceKey, { selected: true }); update({ ...answers, genre: { ...genreAnswers, [genreKey]: choice.choiceKey } }); }}>{choice.displayLabel}</button>)}
+                {choices.map((choice) => <button key={choice.choiceKey} type="button" aria-pressed={genreAnswers[genreKey] === choice.choiceKey} className={genreAnswers[genreKey] === choice.choiceKey ? "is-selected" : ""} onClick={() => { trackAnswer(`${question.questionId}:${genreKey}`, choice.choiceKey, { selected: true }); update({ ...answers, genre: { ...genreAnswers, [genreKey]: choice.choiceKey } }); }}>{GENRE_CHOICE_COPY[choice.choiceKey]}</button>)}
               </div>
             </article>;
           })}
