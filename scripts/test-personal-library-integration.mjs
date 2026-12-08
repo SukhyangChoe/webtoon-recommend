@@ -41,7 +41,25 @@ await assert.rejects(()=>library.getLibrary(publicId,randomUUID()),/RESULT_OWNER
 await edit.editProfileRecommendation({...identity,action:'remove'});own=await library.getLibrary(publicId,anon);assert.equal(own[0].recommended,false);assert.equal(own[0].recommendationComment,'추천작에서 수정한 후기');
 await assert.rejects(()=>edit.editProfileRecommendation({...identity,action:'add'}),/LOW_RATING_CONFIRMATION_REQUIRED/);await edit.editProfileRecommendation({...identity,action:'add',lowRatingConfirmed:2.5});updated=(await catalog.getProfileRecommendations(publicId))[0];assert.equal(updated.likeCount,1);assert.equal(updated.commentId,first.commentId);
 const atomic=await library.saveLibrary({...identity,record:{rating:.5,privateMemo:'PRIVATE-QA-NOTE'},recommendationComment:'추천작에서 수정한 후기',removeRecommendation:true});assert.equal(atomic.recommendationRemoved,true);own=await library.getLibrary(publicId,anon);assert.equal(own[0].recommended,false);assert.equal(own[0].rating,.5);await edit.editProfileRecommendation({...identity,action:'add',lowRatingConfirmed:.5});
+// A beta-era registration has no rating/status and can have legacy likes.
+// Removing it must leave every other recommendation and library entry intact.
+const legacyProfile=randomUUID(),legacyAnon=randomUUID(),legacyPublic='legacy-qa-'+randomUUID();
+await sql`insert into public.match_profiles(profile_id,anonymous_id) values(${legacyProfile},${legacyAnon})`;
+await sql`insert into public.match_taste_snapshots(snapshot_id,profile_id,public_profile_id,test_version,question_set_version,profile_result_copy_version,completed_at,snapshot_data) values(${randomUUID()},${legacyProfile},${legacyPublic},'qa','qa','qa',now()-interval '40 days',${sql.json(deps['../engine/resultEngine.mjs'].buildTasteSnapshot({seed:deps['../data/questionSeed.v0.4.json'].default,answers:{genre:{murim:'high'}},profileId:legacyProfile,publicProfileId:legacyPublic}))})`;
+const legacyWorks=await sql`select canonical_webtoon_id from public.webtoons where catalog_status='active' and public.webtoon_is_public_safe(raw_data) order by canonical_webtoon_id limit 3`;
+assert.equal(legacyWorks.length,3);
+for(const [i,w]of legacyWorks.entries())await sql`insert into public.match_profile_recommendations(profile_id,canonical_webtoon_id,sort_order,recommendation_comment,created_at) values(${legacyProfile},${w.canonical_webtoon_id},${i+1},${'베타 후기 '+i},now()-interval '40 days')`;
+await sql`insert into public.match_profile_recommendation_likes(recommender_profile_id,canonical_webtoon_id,liker_profile_id) values(${legacyProfile},${legacyWorks[0].canonical_webtoon_id},${other})`;
+const legacyIdentity={publicProfileId:legacyPublic,anonymousId:legacyAnon,canonicalWebtoonId:legacyWorks[0].canonical_webtoon_id};
+await edit.editProfileRecommendation({...legacyIdentity,action:'remove'});
+let legacyLibrary=await library.getLibrary(legacyPublic,legacyAnon);
+assert.equal(legacyLibrary.length,3);assert.equal(legacyLibrary.filter(w=>w.recommended).length,2);
+assert.ok(legacyLibrary.filter(w=>w.canonicalWebtoonId!==legacyIdentity.canonicalWebtoonId).every(w=>w.recommended),'single removal never changes another work');
+await edit.editProfileRecommendation({...legacyIdentity,action:'add'});
+await library.removeLibrary(legacyIdentity);
+legacyLibrary=await library.getLibrary(legacyPublic,legacyAnon);
+assert.equal(legacyLibrary.length,2);assert.ok(legacyLibrary.every(w=>w.recommended),'legacy record deletion does not affect neighbours');
 await library.removeLibrary(identity);assert.equal((await library.getLibrary(publicId,anon)).length,0);assert.equal((await catalog.getProfileRecommendations(publicId)).length,0);
 const hidden=await sql`select deleted_at from public.match_recommendation_comments where comment_id=${first.commentId}`;assert.ok(hidden[0].deleted_at);
-passed=true;throw rollback;}).catch(e=>{if(e!==rollback)throw e;});assert.ok(passed);console.log(JSON.stringify({ok:true,rolledBack:true,checks:['catalog-independent-from-engine-eligibility','ownership','single-and-bulk-gate','rating-independent','positive-negative-separation','legacy-drawbacks-preserved','shared-review-both-directions','private-note-separation','likes-and-id-retained','recommendation-remove-keeps-library','library-delete']}));
+passed=true;throw rollback;}).catch(e=>{if(e!==rollback)throw e;});assert.ok(passed);console.log(JSON.stringify({ok:true,rolledBack:true,checks:['catalog-independent-from-engine-eligibility','ownership','single-and-bulk-gate','rating-independent','positive-negative-separation','legacy-drawbacks-preserved','shared-review-both-directions','private-note-separation','likes-and-id-retained','recommendation-remove-keeps-library','library-delete','three-legacy-works-isolated','legacy-like-mirror-delete']}));
 }catch(e){console.error({error:'LIBRARY_INTEGRATION_FAILED',message:e.message,code:e.code??null});process.exitCode=1;}finally{await db.end({timeout:2});}

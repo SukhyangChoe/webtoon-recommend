@@ -77,9 +77,9 @@ test('single-work API validates input, returns only current public items and ref
  assert.equal((await api.PATCH({},context)).status,200);assert.equal(refreshes,0);
  body={anonymousId:'valid-owner'};const deleted=await api.DELETE({},context);
  assert.equal(deleted.status,200);assert.equal(refreshes,1);assert.equal(deleted.headers['Cache-Control'],'private, no-store');
- assert.equal(deleted.body.items[0].canonicalWebtoonId,'retained');assert.equal(edits,2);
+ assert.equal(deleted.body.items[0].canonicalWebtoonId,'retained');assert.deepEqual(JSON.parse(JSON.stringify(deleted.body.change)),{canonicalWebtoonId:'work',recommended:false});assert.equal(edits,2);
  body={anonymousId:'valid-owner',recommendationComment:null};const added=await api.POST({},context);
- assert.equal(added.status,200);assert.equal(refreshes,2);assert.equal(edits,3);
+ assert.deepEqual(JSON.parse(JSON.stringify(added.body.change)),{canonicalWebtoonId:'work',recommended:true});assert.equal(added.status,200);assert.equal(refreshes,2);assert.equal(edits,3);
  assert.equal(added.headers['Cache-Control'],'private, no-store');
 });
 

@@ -21,7 +21,7 @@ const fs=require('node:fs');const os=require('node:os');const path=require('node
    if(p.endsWith('/library')){reads++;return reply({items:libraryItems()});}
    if(p.endsWith('/recommendations')){reads++;return reply({items:recItems()});}
    if(p.includes('/library/')){writes.push({method,p,body});assert.ok(body.anonymousId);const id=p.split('/').at(-1),index=items.findIndex(x=>x.canonicalWebtoonId===id);if(method==='DELETE'){items.splice(index,1);order=order.filter(x=>x!==id);}else{const item={...works.find(x=>x.canonicalWebtoonId===id),...body.record,recommendationComment:body.recommendationComment};if(index<0)items.unshift(item);else items[index]=item;}return reply({ok:true});}
-   if(p.includes('/recommendations/')){writes.push({method,p,body});const id=p.split('/').at(-1);assert.ok(items.some(x=>x.canonicalWebtoonId===id));assert.equal(body.record,undefined,'private records never go into recommendation requests');order=order.filter(x=>x!==id);if(method==='POST')order.push(id);return reply({items:recItems()});}
+   if(p.includes('/recommendations/')){writes.push({method,p,body});const id=p.split('/').at(-1);assert.ok(items.some(x=>x.canonicalWebtoonId===id));assert.equal(body.record,undefined,'private records never go into recommendation requests');order=order.filter(x=>x!==id);if(method==='POST')order.push(id);return reply({items:method==='DELETE'?[]:recItems(),change:{canonicalWebtoonId:id,recommended:method==='POST'}});}
    if(p.endsWith('/recommendation-order')){writes.push({method,p,body});order=body.canonicalWebtoonIds;return reply({items:recItems()});}
    if(p.includes('/webtoons/search'))return reply({items:works});
    if(p.includes('/webtoons/'))return reply({error:'WEBTOON_NOT_FOUND'},404);
@@ -30,7 +30,7 @@ const fs=require('node:fs');const os=require('node:os');const path=require('node
   await page.goto(`${base}/match/result/${profile}/library`);
   await page.locator('.wm-collection-caption h2').waitFor();await page.waitForTimeout(500);
   assert.equal(await page.getByRole('tab',{name:/진열대/}).getAttribute('aria-selected'),'true');
-  assert.equal(await page.locator('.wm-collection-fan-cover').count(),15,'only recommended works, repeated for continuous wrap');
+  assert.equal(await page.locator('.wm-collection-fan-cover').count(),5,'each recommended work appears once with a finite first and last cover');
   assert.ok(await page.locator('.wm-collection-memo').isVisible(),'private memo is always expanded for the owner');
   assert.ok(!(await page.locator('.wm-collection-caption').innerText()).includes('비공개'));
   const titleBefore=await page.locator('.wm-collection-caption h2').innerText();
@@ -84,16 +84,29 @@ const fs=require('node:fs');const os=require('node:os');const path=require('node
   await page.screenshot({path:path.join(out,'shelf-390.png'),fullPage:true});
   await page.locator('.wm-collection-fan-cover[aria-current=true]').focus();await page.keyboard.press('ArrowRight');await page.waitForTimeout(600);
   assert.equal(await page.evaluate(()=>document.activeElement?.getAttribute('aria-current')),'true','keyboard focus follows the selected cover');
+  // Finite ends and a motion-only halo: neither end wraps to another copy.
+  await rail.evaluate(el=>{el.scrollLeft=0;});await page.waitForTimeout(850);
+  await page.locator('.wm-collection-fan-cover[aria-current=true]').focus();await page.keyboard.press('ArrowLeft');await page.waitForTimeout(750);
+  assert.equal(await rail.evaluate(el=>el.scrollLeft),0);assert.equal(await page.locator('.wm-collection-caption h2').innerText(),titles[0]);
+  await rail.evaluate(el=>{el.scrollLeft=el.scrollWidth;});await page.waitForTimeout(850);
+  assert.equal(await page.locator('.wm-collection-caption h2').innerText(),titles[4]);
+  await page.locator('.wm-collection-fan-cover[aria-current=true]').focus();await page.keyboard.press('ArrowRight');await page.waitForTimeout(750);
+  assert.equal(await page.locator('.wm-collection-caption h2').innerText(),titles[4]);
+  assert.equal(await rail.getAttribute('data-moving'),'false');
+  assert.ok(await rail.locator('[aria-current=true]').evaluate(el=>Number(getComputedStyle(el,'::before').opacity)>.7),'resting central cover has a halo');
+  await page.locator('.wm-collection-fan-cover[aria-current=true]').focus();await page.keyboard.press('ArrowLeft');
+  assert.equal(await rail.getAttribute('data-moving'),'true','halo is hidden while the shelf moves');
+  await page.waitForTimeout(800);
   const beforeTabs=reads;
   await page.getByRole('tab',{name:/담은 작품/}).click();await page.waitForTimeout(500);
   assert.equal(reads,beforeTabs,'tabs reuse the loaded collection');
   assert.equal(await page.locator('.wm-collection-grid > li').count(),6);
   const cards=page.locator('.wm-collection-grid > li');
   assert.equal(await cards.nth(0).locator('.wm-collection-gallery-meta').innerText(),'★ 4.5\n·\n다 봄','both recorded values are shown together');
-  assert.equal(await cards.nth(1).locator('.wm-collection-gallery-meta').innerText(),'감상 남기기','missing values use one invitation instead of two placeholders');
+  assert.equal(await cards.nth(1).locator('.wm-collection-gallery-meta').innerText(),'','unrecorded metadata does not duplicate the review invitation');
   assert.equal(await cards.nth(2).locator('.wm-collection-gallery-meta').innerText(),'다 봄','status alone is shown without an empty rating');
   assert.equal(await cards.nth(5).locator('.wm-collection-gallery-meta').innerText(),'★ 4.5','rating alone is shown without an empty status');
-  await page.getByRole('button',{name:'성장하는 무림의 제자 감상 남기기',exact:true}).click();
+  await page.getByRole('button',{name:'성장하는 무림의 제자 추천 한마디 입력',exact:true}).click();
   await page.getByRole('dialog',{name:'나의 기록',exact:true}).waitFor();await page.getByRole('dialog').getByRole('button',{name:'닫기',exact:true}).click();await page.getByRole('dialog').waitFor({state:'detached'});
   const galleryTitles=page.locator('.wm-collection-gallery-title .wm-scrolling-title');
   await page.waitForFunction(()=>document.querySelectorAll('.wm-collection-gallery-title [data-overflow="true"]').length>0);
@@ -116,6 +129,10 @@ const fs=require('node:fs');const os=require('node:os');const path=require('node
   // Same recommendation icon outline/filled; the text stays outside the cover.
   assert.equal(await page.getByRole('button',{name:'마지막 한 장 추천 등록',exact:true}).getAttribute('aria-pressed'),'false');
   await page.getByRole('button',{name:'마지막 한 장 추천 등록',exact:true}).click();await page.getByRole('button',{name:'마지막 한 장 추천 해제',exact:true}).waitFor();assert.equal(order.length,6);
+  const selectedBefore=await page.locator('.wm-collection-recommend-mark[aria-pressed=true]').count();
+  await page.getByRole('button',{name:'마지막 한 장 추천 해제',exact:true}).click();await page.getByRole('button',{name:'마지막 한 장 추천 등록',exact:true}).waitFor();
+  assert.equal(await page.locator('.wm-collection-recommend-mark[aria-pressed=true]').count(),selectedBefore-1,'an empty public response never clears other recommendation marks');
+  await page.getByRole('button',{name:'마지막 한 장 추천 등록',exact:true}).click();await page.getByRole('button',{name:'마지막 한 장 추천 해제',exact:true}).waitFor();
   await page.getByRole('button',{name:'성장하는 무림의 제자 추천 한마디 입력',exact:true}).click();
   let dialog=page.getByRole('dialog',{name:'나의 기록',exact:true});await dialog.waitFor();
   await dialog.getByLabel('작품 후기',{exact:true}).fill('새로 쓴 공개 후기');await dialog.getByRole('button',{name:'저장',exact:true}).click();await dialog.waitFor({state:'detached'});
@@ -134,6 +151,7 @@ const fs=require('node:fs');const os=require('node:os');const path=require('node
    await page.screenshot({path:path.join(out,`gallery-${width}.png`),fullPage:true});
    await page.getByRole('tab',{name:/진열대/}).click();await page.waitForTimeout(500);
    assert.ok(await rail.evaluate(el=>{const active=el.querySelector('[aria-current=true]'),r=active.getBoundingClientRect(),box=el.getBoundingClientRect();return Math.abs(r.x+r.width/2-(box.x+box.width/2))<2;}),'active cover is centered at '+width);
+   await rail.evaluate(el=>{el.scrollLeft=2*parseFloat(getComputedStyle(el).getPropertyValue('--collection-step'));});await page.waitForTimeout(800);
    await tapNeighbour(-1);await tapNeighbour(1);
    await page.getByRole('tab',{name:/담은 작품/}).click();await page.waitForTimeout(450);
   }

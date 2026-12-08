@@ -19,7 +19,8 @@ async function mutate(request: Request, context: Context, action: 'add' | 'comme
     const changed = await editProfileRecommendation({ publicProfileId: profilePublicId, anonymousId: body.anonymousId,
       canonicalWebtoonId, action, recommendationComment: body.recommendationComment, lowRatingConfirmed: body.lowRatingConfirmed });
     if (action !== 'comment') await refreshCompatibilityForProfile(changed.profileId);
-    return matchJson(request, { items: await getProfileRecommendations(profilePublicId, body.anonymousId) },
+    return matchJson(request, { items: await getProfileRecommendations(profilePublicId, body.anonymousId),
+      ...(action !== 'comment' ? { change: { canonicalWebtoonId, recommended: action === 'add' } } : {}) },
       { headers: { 'Cache-Control': 'private, no-store' } });
   } catch (error) {
     const failure = toMatchApiFailure(error, 'RECOMMENDATIONS_SAVE_FAILED');

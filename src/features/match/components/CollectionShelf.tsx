@@ -20,7 +20,6 @@ export function CollectionShelf({ items, onEdit, onRemove, disabled, onAdd, init
   const latest = useRef(items);
   useEffect(() => { latest.current = items; }, [items]);
   const signature = items.map(item => item.canonicalWebtoonId).join('|');
-  const physical = items.length > 1 ? [...items, ...items, ...items] : items;
   const selected = items.find(item => item.canonicalWebtoonId === selectedId) ?? items[0];
 
   useEffect(() => {
@@ -48,7 +47,7 @@ export function CollectionShelf({ items, onEdit, onRemove, disabled, onAdd, init
     let currentIndex = -1, measuredWidth = -1, measuredHeight = -1;
     let gesture: { id: number; x: number; y: number; left: number; lastX: number; at: number; velocity: number; dragging: boolean } | null = null;
     const paint = () => {
-      const raw = stage.scrollLeft / step;
+      const raw = Math.max(0, Math.min(count - 1, stage.scrollLeft / step));
       const frames = collectionShelfFrames(slots.length, raw, width, step);
       frames.forEach((value, index) => {
         const button = buttons[index], visible = String(value.visible);
@@ -70,7 +69,7 @@ export function CollectionShelf({ items, onEdit, onRemove, disabled, onAdd, init
     };
     const selectCurrent = () => {
       const index = Math.round(stage.scrollLeft / step);
-      const id = latest.current[((index % count) + count) % count]?.canonicalWebtoonId;
+      const id = latest.current[Math.max(0, Math.min(count - 1, index))]?.canonicalWebtoonId;
       if (id && id !== selectedRef.current) { selectedRef.current = id; setSelectedId(id); setMenu(false); }
     };
     const jump = (left: number) => {
@@ -78,16 +77,16 @@ export function CollectionShelf({ items, onEdit, onRemove, disabled, onAdd, init
       stage.scrollLeft = left; paint();
     };
     const settle = () => {
-      if (gesture || nativeTouch || motion || count < 2) return;
+      if (gesture || nativeTouch || motion) return;
       const raw = stage.scrollLeft / step, index = Math.round(raw);
       if (Math.abs(raw - index) > .01) { animate(index * step); return; }
-      if (index < count) jump((index + count) * step);
-      else if (index >= 2 * count) jump((index - count) * step);
       // Changing long captions during a finger/fling gesture reflows the page.
       selectCurrent();
+      stage.dataset.moving = 'false';
       if (keyboardNavigation) { keyboardNavigation = false; (slots[Math.round(stage.scrollLeft / step)]?.firstElementChild as HTMLButtonElement)?.focus({ preventScroll: true }); }
     };
     const animate = (left: number, velocity = 0) => {
+      stage.dataset.moving = 'true';
       cancelAnimationFrame(motion); clearTimeout(timer); cancelAnimationFrame(frame); frame = 0;
       const start = stage.scrollLeft, target = Math.max(0, Math.min((slots.length - 1) * step, left));
       if (matchMedia('(prefers-reduced-motion: reduce)').matches) { jump(target); settle(); return; }
@@ -107,6 +106,7 @@ export function CollectionShelf({ items, onEdit, onRemove, disabled, onAdd, init
     };
     const scroll = () => {
       if (motion) return; // The spring already paints once per animation frame.
+      stage.dataset.moving = 'true';
       if (!frame) frame = requestAnimationFrame(() => { frame = 0; paint(); });
       queueSettle();
     };
@@ -117,14 +117,16 @@ export function CollectionShelf({ items, onEdit, onRemove, disabled, onAdd, init
       step = parseFloat(style.getPropertyValue('--collection-step')) || 116;
       width = parseFloat(style.getPropertyValue('--collection-cover')) || 210;
       const index = Math.max(0, latest.current.findIndex(item => item.canonicalWebtoonId === selectedRef.current));
-      jump(((count > 1 ? count : 0) + index) * step);
+      jump(index * step);
       selectCurrent();
+      stage.dataset.moving = 'false';
     };
     const down = (event: PointerEvent) => {
       // Touch uses native scrolling/inertia. Pointer-capturing fingers competes
       // with mobile panning, especially when a swipe is slightly diagonal.
       if (event.pointerType === 'touch' || !event.isPrimary || event.button !== 0 || count < 2) return;
       cancelAnimationFrame(motion); motion = 0; clearTimeout(timer);
+      stage.dataset.moving = 'true';
       gesture = { id: event.pointerId, x: event.clientX, y: event.clientY, left: stage.scrollLeft, lastX: event.clientX, at: performance.now(), velocity: 0, dragging: false };
     };
     const move = (event: PointerEvent) => {
@@ -149,7 +151,7 @@ export function CollectionShelf({ items, onEdit, onRemove, disabled, onAdd, init
         suppressUntil = performance.now() + 350;
         const velocity = performance.now() - saved.at < 100 ? saved.velocity : 0;
         animate(collectionShelfReleaseTarget(stage.scrollLeft, event.type === 'pointercancel' ? 0 : velocity, step), event.type === 'pointercancel' ? 0 : velocity);
-      }
+      } else settle();
     };
     const click = (event: MouseEvent) => {
       if (performance.now() < suppressUntil) { event.preventDefault(); event.stopPropagation(); return; }
@@ -166,6 +168,7 @@ export function CollectionShelf({ items, onEdit, onRemove, disabled, onAdd, init
     };
     const wheel = () => { cancelAnimationFrame(motion); motion = 0; queueSettle(); };
     const touchStart = () => {
+      stage.dataset.moving = 'true';
       nativeTouch = true; touchStartLeft = stage.scrollLeft;
       cancelAnimationFrame(motion); motion = 0; clearTimeout(timer);
     };
@@ -200,7 +203,7 @@ export function CollectionShelf({ items, onEdit, onRemove, disabled, onAdd, init
   if (!selected) return <div className="wm-collection-empty"><MatchIcon name="book"/><h2>좋아하는 이야기를 진열해 보세요</h2><p>담은 작품에서 추천한 작품이 여기에 모여요.</p><button type="button" onClick={onAdd}>담은 작품 보기 <MatchIcon name="chevron"/></button></div>;
   return <>
     <div ref={rail} className="wm-collection-fan" role="region" aria-label="좌우로 넘기는 추천 작품 진열대" aria-roledescription="캐러셀">
-      {physical.map((item, index) => <div className="wm-collection-slot" key={`${index}-${item.canonicalWebtoonId}`}><button type="button" className={`wm-collection-fan-cover${!item.recommendationComment?.trim() ? ' is-comment-missing' : ''}`} data-shelf-index={index} aria-label={`${item.title} 감상 기록 수정`} onClick={event => onEdit(item, event.currentTarget)}><WorkCover item={item} decorative eager sizes="210px"/></button></div>)}
+      {items.map((item, index) => <div className="wm-collection-slot" key={item.canonicalWebtoonId}><button type="button" className={`wm-collection-fan-cover${!item.recommendationComment?.trim() ? ' is-comment-missing' : ''}`} data-shelf-index={index} aria-label={`${item.title} 감상 기록 수정`} onClick={event => onEdit(item, event.currentTarget)}><WorkCover item={item} decorative eager sizes="210px"/></button></div>)}
     </div>
     <article className="wm-collection-caption">
       <div className="wm-collection-caption-heading"><h2><button type="button" className="wm-collection-caption-title" aria-label={`${selected.title} 감상 기록 수정`} onClick={event => onEdit(selected, event.currentTarget)}><ScrollingWorkTitle title={selected.title}/></button></h2><button type="button" className="wm-collection-own-rating" aria-label={`${selected.title} 별점 수정`} onClick={event => onEdit(selected, event.currentTarget)}>{selected.rating === null ? '별점 미기록' : `★ ${selected.rating.toFixed(1)}`}</button></div>

@@ -114,9 +114,12 @@ export function PersonalLibrary({publicProfileId,initialAddOpen=false,initialVie
   async function writeRecommendation(item:LibraryItem,recommended:boolean,confirmed=false){
     const response=await fetch(`${recommendationsEndpoint}/${encodeURIComponent(item.canonicalWebtoonId)}`,{method:recommended?'POST':'DELETE',headers:{'content-type':'application/json'},body:JSON.stringify({anonymousId:identity(),...(confirmed?{lowRatingConfirmed:item.rating}:{})})});
     const body=await response.json();if(!response.ok||!Array.isArray(body.items))throw Error(errorMessage(body.error));
-    const ids=body.items.map((work:RecommendationWorkItem)=>work.canonicalWebtoonId) as string[];
-    setOrder(ids);setItems(previous=>previous.map(work=>({...work,recommended:ids.includes(work.canonicalWebtoonId)})));
-    window.dispatchEvent(new CustomEvent('match-recommendations-changed',{detail:{profileId:publicProfileId,count:ids.length,membershipChanged:true}}));
+    // A one-work action must not replace other covers' state from the public
+    // projection (which can omit archived works or belong to an older read).
+    if(body.change && (body.change.canonicalWebtoonId!==item.canonicalWebtoonId || body.change.recommended!==recommended))throw Error('추천 설정을 확인하지 못했어요. 다시 시도해 주세요.');
+    setOrder(previous=>[...previous.filter(id=>id!==item.canonicalWebtoonId),...(recommended?[item.canonicalWebtoonId]:[])]);
+    setItems(previous=>previous.map(work=>work.canonicalWebtoonId===item.canonicalWebtoonId?{...work,recommended}:work));
+    window.dispatchEvent(new CustomEvent('match-recommendations-changed',{detail:{profileId:publicProfileId,membershipChanged:true}}));
   }
   async function toggleRecommendation(item:LibraryItem,confirmed=false){
     if(!item.recommended&&lowRatingRecommendation(item.rating)&&!confirmed){setLowRatingAction({works:[item],bulk:false});return;}
@@ -176,7 +179,7 @@ export function PersonalLibrary({publicProfileId,initialAddOpen=false,initialVie
         </div>
         {onlyRecs&&recommended.length>1&&!selecting?<div className="wm-collection-order-bar"><span>추천작 {recommended.length}/10</span><button type="button" aria-pressed={reordering} disabled={pending!==null||filter!=='all'} onClick={()=>setReordering(!reordering)}><MatchIcon name={reordering?'close':'grip'}/>{reordering?'순서 변경 완료':'순서 바꾸기'}</button></div>:null}
         {selecting?<div className="wm-collection-bulk"><span>{selection.size}편 선택</span><button type="button" disabled={!selection.size||pending!==null} onClick={()=>void bulkRecommend(true)}>추천하기</button><button type="button" disabled={!selection.size||pending!==null} onClick={()=>void bulkRecommend(false)}>추천 해제</button></div>:null}
-        {visible.length?<ol ref={list} className={`wm-collection-grid${reordering?' is-ordering':''}`}>{visible.map(item=><li key={item.canonicalWebtoonId} data-reorder-id={item.canonicalWebtoonId} className={`${item.recommended&&!item.recommendationComment?.trim()?'is-comment-missing ':''}${dragging===item.canonicalWebtoonId?'is-reordering':''}`}>
+        {visible.length?<ol ref={list} className={`wm-collection-grid${reordering?' is-ordering':''}`}>{visible.map(item=><li key={item.canonicalWebtoonId} data-reorder-id={item.canonicalWebtoonId} className={`${!item.recommendationComment?.trim()?'is-comment-missing ':''}${dragging===item.canonicalWebtoonId?'is-reordering':''}`}>
           <div className="wm-collection-gallery-cover"><button type="button" className="wm-collection-record" aria-label={`${item.title} ${selecting?'선택':'감상 기록 수정'}`} aria-pressed={selecting?selection.has(item.canonicalWebtoonId):undefined} onClick={event=>selecting?selectItem(item.canonicalWebtoonId):openEditor(item,event.currentTarget)}><WorkCover item={item} decorative sizes="(max-width:540px) 30vw, 160px"/>{selecting?<span className={`wm-collection-select-dot${selection.has(item.canonicalWebtoonId)?' is-selected':''}`}>{selection.has(item.canonicalWebtoonId)?'✓':''}</span>:null}</button>
             {!selecting&&!reordering?<button type="button" className="wm-collection-recommend-mark" aria-label={`${item.title} ${item.recommended?'추천 해제':'추천 등록'}`} aria-pressed={item.recommended} disabled={pending!==null} onClick={()=>void toggleRecommendation(item)}><span><RecommendMark/></span></button>:null}
           </div>
@@ -185,9 +188,8 @@ export function PersonalLibrary({publicProfileId,initialAddOpen=false,initialVie
             {item.rating!==null?<span className="wm-collection-gallery-rating">★ {item.rating.toFixed(1)}</span>:null}
             {item.rating!==null&&item.status?<span className="wm-collection-meta-dot" aria-hidden="true">·</span>:null}
             {item.status?<span className={`wm-collection-reading-state${item.rating===null?' is-standalone':''}`}>{item.status==='completed'||item.status==='caught_up'?'다 봄':item.status==='paused'?'잠시 쉼':label(LIBRARY_STATUSES,item.status)}</span>:null}
-            {item.rating===null&&!item.status&&!selecting&&!reordering?<button type="button" className="wm-collection-record-prompt" aria-label={`${item.title} 감상 남기기`} onClick={event=>openEditor(item,event.currentTarget)}><MatchIcon name="edit"/><span>감상 남기기</span></button>:null}
           </div>
-          {item.recommended&&!item.recommendationComment?.trim()&&!selecting?<button type="button" className="wm-collection-review-needed" aria-label={`${item.title} 추천 한마디 입력`} onClick={event=>openEditor(item,event.currentTarget)}><b>!</b>추천 한마디</button>:null}
+          {!item.recommendationComment?.trim()&&!selecting?<button type="button" className="wm-collection-review-needed" aria-label={`${item.title} 추천 한마디 입력`} onClick={event=>openEditor(item,event.currentTarget)}><b>!</b>추천 한마디</button>:null}
         </li>)}</ol>:<div className="wm-collection-empty"><MatchIcon name="book"/><h2>{items.length?'조건에 맞는 작품이 없어요':'내가 읽은 이야기를 모아보세요'}</h2>{!items.length?<button type="button" onClick={openAdd}>첫 작품 담기 <MatchIcon name="plus"/></button>:<button type="button" onClick={()=>{setFilter('all');setOnlyRecs(false);}}>전체 작품 보기</button>}</div>}
       </section>
     </div>}

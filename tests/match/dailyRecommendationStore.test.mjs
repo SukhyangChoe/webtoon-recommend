@@ -35,14 +35,14 @@ function load({approved=true,enabled=true,available=true,select=async()=>({items
   './dailyRecommendation/policy.mjs':{DAILY_INPUT_MAPPING_APPROVED:approved,DAILY_SELECTION_VERSION:'runtime02',dailyWindow},
   './dailySelectionRepository':{dailySelectionRepository:()=>repository},
   './dailyRecommendation/persistentSelection.mjs':{persistedSelectionKey,resolvePersistedSelection},
-  './dailyRecommendation/matchReason.mjs':{dailyWorkKeywords,dailyMatchReason:()=>{reasonRuns++;return {version:3,summary:'내 취향과 겹치는 성장 요소가 있어요.',labels:['성장']};}},
+  './dailyRecommendation/matchReason.mjs':{dailyWorkKeywords,dailyMatchReason:()=>{reasonRuns++;return {version:3,summary:'내 취향과 겹치는 성장 요소가 있어요.',labels:['성장'],tasteFitScore:75};}},
   '@/data/tags/tagLabels':{tagLabelMap:{}},'@/data/contentAxis/contentAxisLabels':{CONTENT_AXIS_LABELS:{}},
   '../config/workDetailPresentation.mjs':{safeOfficialWorkUrl},
   '../config/dailyPicksPresentation.mjs':{DAILY_PROGRESS_MESSAGES},
   '../config/recommendationPresentation.mjs':{recommendationGenreLabel:()=> '판타지',safeWorkCoverUrl:value=>value}};
  deps['../engine/avoidanceEngine.mjs']={matchedAvoidanceWarnings};
  vm.runInNewContext(source,{module:compiledModule,exports:compiledModule.exports,Map,Error,process:{env:enabled?{WEBTOON_DAILY_INPUT_MAPPING:'mapped-positive-v1'}:{}},require:name=>{if(!(name in deps))throw Error('UNEXPECTED_IMPORT');return deps[name];}},{filename:filename.pathname});
- return {setDirection:value=>{direction_settings=value;},setCollection:value=>{collection=value;},store:compiledModule.exports,queries,reasonRuns:()=>reasonRuns,explanationUpdates:()=>explanationUpdates,ageExplanation:()=>{saved.items[0].matchReason.version=1;},bumpCatalog:()=>{revision=String(Number(revision)+1);}};
+ return {setDirection:value=>{direction_settings=value;},setCollection:value=>{collection=value;},store:compiledModule.exports,queries,reasonRuns:()=>reasonRuns,explanationUpdates:()=>explanationUpdates,ageExplanation:(version=1)=>{saved.items[0].matchReason.version=version;delete saved.items[0].matchReason.tasteFitScore;},bumpCatalog:()=>{revision=String(Number(revision)+1);}};
 }
 test('real selection is the default without an environment flag',async()=>{
  const {store}=load({enabled:false});assert.equal((await store.getRuntimeDailyTastePicks('public')).mode,'personalized');
@@ -144,4 +144,11 @@ test('semantic direction changes invalidate the daily batch; retention scope alo
 test('hard platform choice is also enforced at output hydration without force filling',async()=>{
  const h=load();h.setDirection({anchorIds:[],platformKeys:['naverWebtoon'],lessKeys:[],onlyPlatforms:true});
  const value=await h.store.getRuntimeDailyTastePicks('public');assert.equal(value.items.length,0);assert.equal(value.direction.onlyPlatforms,true);
+});
+
+test('a v3 cached pick without a reference gains its taste percentage once without reselection',async()=>{
+ let runs=0;const h=load({publicRecommendation:{tagScores:{growth:3}},select:async()=>{runs++;return {items:[{canonicalWebtoonId:'selected',title:'작품',platform:'플랫폼'}]};}});
+ const first=await h.store.getRuntimeDailyTastePicks('public');h.ageExplanation(3);
+ const next=await h.store.getRuntimeDailyTastePicks('public');assert.equal(next.items[0].matchReason.tasteFitScore,75);assert.equal(next.expiresAt,first.expiresAt);assert.equal(runs,1);assert.equal(h.explanationUpdates(),1);
+ await h.store.getRuntimeDailyTastePicks('public');assert.equal(h.explanationUpdates(),1);
 });

@@ -90,6 +90,15 @@ const postgres=require('postgres');
   await sheet.locator('.wm-loading p').waitFor();assert.equal(await sheet.locator('.wm-daily-list > li').count(),0,'a same-page membership edit immediately hides old picks and reasons');
   mode='ok';await sheet.locator('.wm-daily-list > li').nth(2).waitFor();
   await sheet.getByRole('button',{name:'내 결과로 돌아가기'}).click();await sheet.waitFor({state:'hidden'});
+  // Test-only picks with no registered recommendations must still show current-taste scores.
+  picks.items.forEach((item,i)=>{delete item.matchReason.referenceWork;item.matchReason.tasteFitScore=[77,0,null][i];});
+  await page.reload();await preview.click();await sheet.locator('.wm-daily-list > li').nth(2).waitFor();
+  assert.equal(await sheet.locator('.wm-daily-similarity').count(),2,'zero is a real score; missing comparison data is not fabricated');
+  assert.match(await sheet.locator('.wm-daily-list > li').nth(0).innerText(),/취향 77%/);
+  assert.match(await sheet.locator('.wm-daily-list > li').nth(1).innerText(),/취향 0%/);
+  assert.equal(await sheet.locator('.wm-daily-reference').count(),0,'no invented reference work when the recommendation list is empty');
+  await page.screenshot({path:path.join(out,'daily-without-recommendations.png')});
+  await sheet.getByRole('button',{name:'내 결과로 돌아가기'}).click();await sheet.waitFor({state:'hidden'});
   owner=false;const beforeVisitor=calls;await page.reload();await page.locator('.wm-result-title-mark').waitFor();assert.equal(await preview.count(),0);assert.equal(calls,beforeVisitor,'shared visitors never request owner-only picks');
   assert.deepEqual(errors,[]);await context.close();
 

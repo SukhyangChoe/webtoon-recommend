@@ -26,7 +26,7 @@ export type EvidenceRow = { snapshot_id: string; profile_id: string; completed_a
   snapshot_data: Record<string, unknown>;
   collection: Array<{ canonicalWebtoonId: string; title: string; platform: string; rating: number | null; recommended: boolean; recommendation?: Record<string,unknown>; affectsTaste: boolean }>;
   recommendations: Array<{ canonicalWebtoonId: string; title: string; platform: string; createdAt: string; recommendation?: Record<string, unknown>; affectsTaste: boolean }> };
-type PublicReason = { version: number; summary: string; labels: string[]; referenceWork?: {canonicalWebtoonId:string;title:string;labels:string[];similarityScore?:number} };
+type PublicReason = { version: number; summary: string; labels: string[]; tasteFitScore?:number|null; referenceWork?: {canonicalWebtoonId:string;title:string;labels:string[];similarityScore?:number} };
 type Selection = { items: Array<{ canonicalWebtoonId: string; title: string; platform: string; matchReason?: PublicReason }> };
 type PublicRow = { canonical_webtoon_id: string; title: string; main_genre: string; platform: string; official_url: string | null; cover_url: string | null; avoidance_tag_scores?: Record<string, number>; recommendation?: Record<string,unknown> | null };
 
@@ -149,7 +149,7 @@ export async function getRuntimeDailyTastePicks(publicProfileId: string, { onPro
   let upgraded = false;
   for (const item of selected.items) {
     const live = byId.get(item.canonicalWebtoonId);
-    if (live?.recommendation && live.title===item.title && live.platform===item.platform && (!item.matchReason || item.matchReason.version < 3)) {
+    if (live?.recommendation && live.title===item.title && live.platform===item.platform && (!item.matchReason || item.matchReason.version < 3 || !Object.hasOwn(item.matchReason,'tasteFitScore'))) {
       item.matchReason = dailyMatchReason(input,{canonicalWebtoonId:live.canonical_webtoon_id,mainGenre:live.main_genre,recommendation:live.recommendation},questionSeed,{tagLabels:tagLabelMap,contentLabels:CONTENT_AXIS_LABELS});
       upgraded = true;
     }

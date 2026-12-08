@@ -26,6 +26,18 @@ body:has(.wm-collection-screen) > .brand-bar { background:#fffffff2; border-bott
 .wm-collection-slot { position:relative; flex:0 0 var(--collection-step); width:var(--collection-step); height:100%; scroll-snap-align:center; pointer-events:none; }
 .wm-collection-fan-cover { position:absolute; left:50%; bottom:54px; display:block; width:var(--collection-cover); height:calc(var(--collection-cover)*1.5); padding:0; border:0; border-radius:9px; background:#eef8fb; box-shadow:0 9px 19px #19364025; transform-origin:center bottom; transform:translateX(-50%); cursor:pointer; -webkit-tap-highlight-color:transparent; -webkit-touch-callout:none; user-select:none; }
 .wm-collection-fan-cover[aria-current=true] { box-shadow:0 12px 23px #19364030; }
+.wm-collection-fan-cover::before {
+  content:''; position:absolute; inset:-6px -26px -18px; z-index:-1; pointer-events:none;
+  border-radius:28px; opacity:0;
+  background:
+    radial-gradient(ellipse at 35% 40%,#ffffffb3,transparent 70%),
+    radial-gradient(ellipse at 65% 65%,#ffffff80,transparent 72%);
+  filter:blur(22px); transition:opacity .15s ease;
+}
+.wm-collection-fan[data-moving=false] .wm-collection-fan-cover[aria-current=true]::before {
+  opacity:1; transition-duration:.45s;
+}
+@media (prefers-reduced-motion:reduce) { .wm-collection-fan-cover::before,.wm-collection-fan[data-moving=false] .wm-collection-fan-cover[aria-current=true]::before { transition:none; } }
 .wm-collection-fan .wm-work-cover { display:block; width:100%; height:100%; object-fit:cover; border-radius:inherit; opacity:var(--collection-cover-opacity,1); pointer-events:none; user-select:none; -webkit-user-drag:none; }
 .wm-collection-fan-cover { background:#fff; }
 .wm-collection-fan-cover:not([data-visible=true]) { visibility:hidden; pointer-events:none; }

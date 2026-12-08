@@ -45,6 +45,7 @@ const assert=require('node:assert/strict');
    await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
    await page.waitForTimeout(pause);if(pause>=1000)await centered();
   }
+  await rail.evaluate(el=>{el.scrollLeft=3*parseFloat(getComputedStyle(el).getPropertyValue('--collection-step'));});await page.waitForTimeout(850);
   const initial=await current();await swipe(-130,0);assert.notEqual(await current(),initial,'horizontal finger movement changes the selected work');
   assert.ok(await page.evaluate(()=>window.touchPointerCancels>0),'horizontal touch is owned by the native scroller rather than custom pointer capture');
   const afterFirst=await current();await swipe(-130,35);assert.notEqual(await current(),afterFirst,'a diagonal horizontal swipe still scrolls');

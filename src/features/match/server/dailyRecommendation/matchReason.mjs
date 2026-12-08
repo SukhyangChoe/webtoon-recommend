@@ -15,6 +15,8 @@ export function dailyMatchReason(input, work, seed, { tagLabels, contentLabels }
     seed, answers: input.answers, profileId: input.profileId, snapshotId: input.snapshotId, completedAt: input.completedAt,
   });
   const current = applyCollectionTaste(original, collectionTasteSources(input), seed);
+  const fit = calculateRecommendationFit(current.tasteVector, work.recommendation, seed);
+  const tasteFitScore = fit.comparableAxes.length ? recommendationFitDisplayScore(fit.score) : null;
   const labels = [...new Set(sharedFitReasons(current.tasteVector, work.recommendation, tagLabels, contentLabels).map(item => item.label))];
   const genre = current.tasteVector?.genreScores?.[work.mainGenre] > 0 ? recommendationGenreLabel(work.mainGenre) : null;
   const references=input.direction?.anchorIds?.length?input.recommendations.filter(item=>input.direction.anchorIds.includes(item.canonicalWebtoonId)):input.recommendations;
@@ -25,7 +27,7 @@ export function dailyMatchReason(input, work, seed, { tagLabels, contentLabels }
     ? `내 취향과 겹치는 ${labels.map(label => `‘${label}’`).join(' · ')} 요소가 있어요.`
     : genre ? `내가 선호하는 ${genre} 장르에서 고른 작품이에요.`
       : '여러 취향 요소를 함께 비교해 고른 작품이에요.';
-  return { version: 3, summary, labels, ...(referenceWork ? { referenceWork } : {}) };
+  return { version: 3, summary, labels, tasteFitScore, ...(referenceWork ? { referenceWork } : {}) };
 }
 
 function closestReferenceWork(references, work, seed, tagLabels, contentLabels) {
@@ -60,6 +62,8 @@ export function publicDailyMatchReason(reason) {
     || !Array.isArray(reason.labels) || reason.labels.length > 2
     || reason.labels.some(label => typeof label !== 'string' || !label.trim() || label.length > 40)) throw Error('DAILY_ENGINE_RESPONSE_INVALID');
   let referenceWork;
+  if (reason.tasteFitScore !== undefined && reason.tasteFitScore !== null
+    && (!Number.isInteger(reason.tasteFitScore) || reason.tasteFitScore < 0 || reason.tasteFitScore > 100)) throw Error('DAILY_ENGINE_RESPONSE_INVALID');
   if(reason.version>=2 && reason.referenceWork!=null){
     const ref=reason.referenceWork;
     if(typeof ref.canonicalWebtoonId!=='string'||!/^[-\w]{1,100}$/.test(ref.canonicalWebtoonId)||typeof ref.title!=='string'||!ref.title.trim()||ref.title.length>240
@@ -67,5 +71,6 @@ export function publicDailyMatchReason(reason) {
     if(reason.version>=3 && (!Number.isInteger(ref.similarityScore)||ref.similarityScore<0||ref.similarityScore>100))throw Error('DAILY_ENGINE_RESPONSE_INVALID');
     referenceWork={canonicalWebtoonId:ref.canonicalWebtoonId,title:ref.title,labels:[...new Set(ref.labels)],...(reason.version>=3?{similarityScore:ref.similarityScore}:{})};
   }
-  return { version: reason.version, summary: reason.summary, labels: [...new Set(reason.labels)], ...(referenceWork?{referenceWork}:{}) };
+  return { version: reason.version, summary: reason.summary, labels: [...new Set(reason.labels)],
+    ...(reason.tasteFitScore !== undefined ? { tasteFitScore: reason.tasteFitScore } : {}), ...(referenceWork?{referenceWork}:{}) };
 }

@@ -9,7 +9,7 @@ function input(){const snapshot=buildTasteSnapshot({seed,answers:{genre:{murim:'
 test('daily explanation uses genuine shared positive dimensions, never avoidance or engine scores',()=>{
  const result=dailyMatchReason(input(),{mainGenre:'murim',recommendation:{tagScores:{growth:2,revenge:3},avoidanceTagScores:{gore:3}}},seed,labels);
  assert.deepEqual(result.labels,['성장']);assert.match(result.summary,/성장/);assert.doesNotMatch(result.summary,/복수|gore|\d/);
- assert.deepEqual(Object.keys(result).sort(),['labels','summary','version']);
+ assert.deepEqual(Object.keys(result).sort(),['labels','summary','tasteFitScore','version']);
 });
 test('no positive feature overlap uses a supported genre, otherwise a neutral non-fabricated summary',()=>{
  assert.match(dailyMatchReason(input(),{mainGenre:'murim',recommendation:{}},seed,labels).summary,/무협/);
@@ -54,4 +54,15 @@ test('a selected direction compares only its current anchors, then falls back no
  const value=input();value.recommendations=[{canonicalWebtoonId:'near',title:'가까운 작품',recommendation:target.recommendation},{canonicalWebtoonId:'chosen',title:'지금 고른 작품',recommendation:{tagScores:{growth:1,revenge:3},contentAxisScores:{martial_training:3}}}];
  assert.equal(dailyMatchReason({...value,direction:{anchorIds:['chosen']}},target,seed,labels).referenceWork.canonicalWebtoonId,'chosen');
  assert.equal(dailyMatchReason({...value,direction:{anchorIds:[]}},target,seed,labels).referenceWork.canonicalWebtoonId,'near');
+});
+
+test('without recommended works daily picks retain a genuine current-taste percentage, including zero',()=>{
+ const value=input();
+ const matched=dailyMatchReason(value,{canonicalWebtoonId:'selected',mainGenre:'murim',recommendation:{tagScores:{growth:3}}},seed,labels);
+ assert.equal(matched.referenceWork,undefined);assert.equal(matched.tasteFitScore,100);
+ assert.equal(publicDailyMatchReason(matched).tasteFitScore,100);
+ const different=dailyMatchReason(value,{canonicalWebtoonId:'other',mainGenre:'murim',recommendation:{tagScores:{revenge:3}}},seed,labels);
+ assert.equal(different.tasteFitScore,0);
+ assert.equal(dailyMatchReason(value,{mainGenre:'murim',recommendation:{}},seed,labels).tasteFitScore,null);
+ for(const tasteFitScore of [-1,101,.5,NaN])assert.throws(()=>publicDailyMatchReason({...matched,tasteFitScore}),/DAILY_ENGINE_RESPONSE_INVALID/);
 });

@@ -15,7 +15,7 @@ import { isDailyRecalculationStage } from '../config/dailyPicksPresentation.mjs'
 import { useDailyPickSheet } from './useDailyPickSheet';
 import { DailyDirectionEditor, type DailyDirectionSummary } from './DailyDirectionEditor';
 
-type DailyPick = { canonicalWebtoonId: string; title: string; mainGenreLabel: string; platform: string; coverUrl: string | null; keywords?: string[]; officialUrl?: string | null; avoidanceWarnings?: AvoidanceWarning[]; matchReason?: { version: number; summary: string; labels: string[]; referenceWork?: {canonicalWebtoonId:string;title:string;labels:string[];similarityScore?:number} } };
+type DailyPick = { canonicalWebtoonId: string; title: string; mainGenreLabel: string; platform: string; coverUrl: string | null; keywords?: string[]; officialUrl?: string | null; avoidanceWarnings?: AvoidanceWarning[]; matchReason?: { version: number; summary: string; labels: string[]; tasteFitScore?:number|null; referenceWork?: {canonicalWebtoonId:string;title:string;labels:string[];similarityScore?:number} } };
 type DailyPicks = { publicProfileId: string; mode: 'personalized' | 'preparing'; selectionVersion: string; expiresAt?: string; retryAfterMs?: number; items: DailyPick[]; direction?: DailyDirectionSummary|null };
 const OPEN_HASH = '#daily-picks';
 const CHANGE_EVENT = 'wm-daily-picks-change';
@@ -268,7 +268,7 @@ export function DailyTastePicks({ publicProfileId, verified }: { publicProfileId
           <div className="wm-daily-work-copy">
             <div className="wm-daily-work-heading">
             <div className="wm-daily-work-top">
-              {typeof item.matchReason?.referenceWork?.similarityScore==='number' ? <div className="wm-daily-similarity" aria-label={`취향 ${item.matchReason.referenceWork.similarityScore}%, 내 추천작과 닮은 정도`}><b>취향 {item.matchReason.referenceWork.similarityScore}<small>%</small></b></div> : null}
+              {typeof (item.matchReason?.referenceWork?.similarityScore ?? item.matchReason?.tasteFitScore)==='number' ? <div className="wm-daily-similarity" aria-label={`취향 ${item.matchReason?.referenceWork?.similarityScore ?? item.matchReason?.tasteFitScore}%, ${item.matchReason?.referenceWork ? '내 추천작과 닮은 정도' : '내 취향과 맞는 정도'}`}><b>취향 {item.matchReason?.referenceWork?.similarityScore ?? item.matchReason?.tasteFitScore}<small>%</small></b></div> : null}
             </div>
             <div className="wm-daily-title-line"><h3 title={item.title}><WorkDetailLink id={item.canonicalWebtoonId} returnTo={`/match/result/${encodeURIComponent(publicProfileId)}${OPEN_HASH}`} onOpen={rememberScroll} className="wm-daily-title-link" label={`${item.title} 제목으로 더 알아보기`}><span>{item.title}</span><MatchIcon name="chevron" /></WorkDetailLink></h3></div>
             </div>
