@@ -194,7 +194,7 @@ export function DailyTastePicks({ publicProfileId, verified }: { publicProfileId
     }
   }, [open, data]);
 
-  const {close} = useDailyPickSheet(open,dialog,commitClose);
+  const {grab,close} = useDailyPickSheet(open,dialog,commitClose,directionSaving);
 
   function show() {
     if (open) return;
@@ -253,7 +253,7 @@ export function DailyTastePicks({ publicProfileId, verified }: { publicProfileId
       if (backdropPress.current && (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom)) requestClose();
       backdropPress.current = false;
     }}>
-      <div className="wm-daily-sheet-grab" aria-hidden="true"><span /></div>
+      <div ref={grab} className="wm-daily-sheet-grab" aria-hidden="true"><span /></div>
       <header className="wm-daily-sheet-heading">{editingDirection?<button className="wm-direction-back" type="button" disabled={directionSaving} onClick={()=>setEditingDirection(false)} aria-label="추천 방향 수정 취소"><MatchIcon name="chevron" className="is-back"/></button>:null}<div><h2 id={titleId}>{editingDirection?'추천 방향':'오늘의 취향작'}</h2></div><button className="wm-daily-close" type="button" disabled={directionSaving} onClick={requestClose} aria-label="오늘의 취향작 닫기" autoFocus><MatchIcon name="close" /></button></header>
       <div ref={sheetBody} className="wm-daily-sheet-body" tabIndex={0} aria-label="오늘의 취향작 목록 스크롤">
       {editingDirection ? <DailyDirectionEditor publicProfileId={publicProfileId} onApplied={directionApplied} onSavingChange={setDirectionSaving}/> : <>

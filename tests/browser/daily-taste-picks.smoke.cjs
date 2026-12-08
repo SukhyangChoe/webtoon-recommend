@@ -9,7 +9,7 @@ const postgres=require('postgres');
  const out=fs.mkdtempSync(path.join(os.tmpdir(),'webtoon-daily-picks-'));
   const browser=await chromium.launch({headless:true,executablePath:process.env.CHROME_PATH,args:['--disable-gpu']});
  try{
-  const context=await browser.newContext({viewport:{width:390,height:844},reducedMotion:'reduce'}),page=await context.newPage();
+  const context=await browser.newContext({viewport:{width:390,height:844},hasTouch:true,reducedMotion:'reduce'}),page=await context.newPage();
   const errors=[];page.on('pageerror',e=>errors.push(e.message));
   let owner=true,mode='hold',release,calls=0;
   const picks={publicProfileId:'daily-fixture',mode:'personalized',selectionVersion:'fixture-personalized',items:[{canonicalWebtoonId:'daily-work',title:'임시 선정 작품',mainGenreLabel:'판타지',platform:'플랫폼',coverUrl:null},{canonicalWebtoonId:'daily-work-2',title:'작품명 '.repeat(25),mainGenreLabel:'로맨스·로판',platform:'플랫폼',coverUrl:null},{canonicalWebtoonId:'daily-work-3',title:'세 번째 작품',mainGenreLabel:'드라마·일상',platform:'플랫폼',coverUrl:null}]};
@@ -48,6 +48,41 @@ const postgres=require('postgres');
   assert.ok(await sheet.locator('.wm-daily-work').first().evaluate(el=>{const cover=el.querySelector('.wm-daily-artwork').getBoundingClientRect(),copy=el.querySelector('.wm-daily-work-copy').getBoundingClientRect(),title=el.querySelector('h3').getBoundingClientRect(),similarity=el.querySelector('.wm-daily-similarity').getBoundingClientRect(),genre=el.querySelector('.wm-daily-genre').getBoundingClientRect(),platform=el.querySelector('.wm-work-platform').getBoundingClientRect();return Math.abs(cover.height-copy.height)<1&&similarity.bottom<=title.top&&genre.left>cover.left&&genre.top>cover.top&&platform.top===cover.top&&platform.right===cover.right&&parseFloat(getComputedStyle(el.querySelector('h3')).fontSize)>=19;}));
 
   await page.addStyleTag({content:'nextjs-portal{display:none!important}'});await page.screenshot({path:path.join(out,'daily-sheet-fixture.png')});
+  // The handle dismisses by dragging without introducing a second resting height.
+  const grip=sheet.locator('.wm-daily-sheet-grab'),rest=await sheet.boundingBox();
+  await grip.click();assert.equal((await sheet.boundingBox()).height,rest.height,'a handle tap keeps the fixed resting size');
+  await page.emulateMedia({reducedMotion:'no-preference'});
+  let handleBox=await grip.boundingBox(),dragX=handleBox.x+handleBox.width/2,dragY=handleBox.y+handleBox.height/2;
+  await page.mouse.move(dragX,dragY);await page.mouse.down();await page.mouse.move(dragX,dragY+24,{steps:5});
+  assert.ok(Math.abs((await sheet.boundingBox()).y-rest.y-24)<2,'sheet follows the handle during a short drag');
+  assert.ok(Math.abs((await sheet.boundingBox()).height-rest.height)<1,'drag moves the sheet without stretching its contents');
+  await page.mouse.up();await page.waitForFunction(top=>Math.abs(document.querySelector('.wm-daily-sheet').getBoundingClientRect().top-top)<1,rest.y);
+  const touch=await context.newCDPSession(page);
+  async function touchStart(){handleBox=await grip.boundingBox();dragX=handleBox.x+handleBox.width/2;dragY=handleBox.y+handleBox.height/2;await touch.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:dragX,y:dragY}]});}
+  async function touchMove(distance,steps=6){for(let i=1;i<=steps;i++){await touch.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:dragX,y:dragY+distance*i/steps}]});await page.waitForTimeout(16);}}
+  await touchStart();await touchMove(80);
+  assert.ok(Math.abs((await sheet.boundingBox()).y-rest.y-80)<3,'native mobile touch moves the sheet with the finger');
+  await page.screenshot({path:path.join(out,'daily-sheet-dragging.png')});
+  await touch.send('Input.dispatchTouchEvent',{type:'touchCancel',touchPoints:[]});
+  await page.waitForFunction(top=>Math.abs(document.querySelector('.wm-daily-sheet').getBoundingClientRect().top-top)<1,rest.y);
+  assert.ok(await sheet.isVisible(),'an interrupted touch returns the sheet instead of dismissing it');
+  await touchStart();await touchMove(190);await touch.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+  await sheet.waitFor({state:'hidden'});
+  assert.ok(await preview.evaluate(el=>document.activeElement===el),'drag dismiss restores trigger focus');
+  assert.equal(await page.evaluate(()=>location.hash),'','drag dismiss clears the sheet history entry');
+  assert.equal(await page.evaluate(()=>document.body.style.overflow),'','drag dismiss unlocks page scrolling');
+  await preview.click();await sheet.waitFor();
+  await page.waitForFunction(top=>Math.abs(document.querySelector('.wm-daily-sheet').getBoundingClientRect().top-top)<1,rest.y);
+  assert.ok(Math.abs((await sheet.boundingBox()).height-rest.height)<1,'reopening restores the original height and position');
+  const body=sheet.locator('.wm-daily-sheet-body'),bodyBox=await body.boundingBox();
+  const bodyX=bodyBox.x+bodyBox.width*.7,bodyY=bodyBox.y+bodyBox.height*.7;
+  await touch.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:bodyX,y:bodyY}]});
+  for(let i=1;i<=8;i++){await touch.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:bodyX,y:bodyY-i*18}]});await page.waitForTimeout(16);}
+  await touch.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+  await page.waitForFunction(()=>document.querySelector('.wm-daily-sheet-body').scrollTop>20);
+  assert.ok(Math.abs((await sheet.boundingBox()).y-rest.y)<1,'scrolling the work list does not move or dismiss the sheet');
+  await page.waitForTimeout(450);await body.evaluate(el=>el.scrollTop=0);
+  await page.emulateMedia({reducedMotion:'reduce'});
   assert.match(await sheet.locator('.wm-daily-artwork .wm-work-platform img').first().getAttribute('src'),/naverWebtoon/);assert.match(await sheet.locator('.wm-daily-artwork .wm-work-platform img').nth(1).getAttribute('src'),/kakaoPage/);
   const loadedCalls=calls;
   assert.ok(await sheet.getByText(/매일 자정, 한국시간/).isVisible());assert.equal(await sheet.locator('[role="meter"]').count(),0);
