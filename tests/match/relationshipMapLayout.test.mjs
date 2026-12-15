@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { RELATIONSHIP_MAP as owner, relationshipMapNodes } from '../../src/features/match/config/relationshipMapLayout.mjs';
+import { RELATIONSHIP_MAP as owner, relationshipMapNodes, initialMapZoom, projectRelationshipMap } from '../../src/features/match/config/relationshipMapLayout.mjs';
 
 test('group maximum and minimum use the full radial range with equal score intervals',()=>{
   const rows=relationshipMapNodes([81,79,77,75,73,71].map(score=>({score})));
@@ -26,7 +26,7 @@ test('all score extremes fit six touch targets without collisions or owner overl
     });
   }
   assert.deepEqual(relationshipMapNodes([]),[]);
-  assert.equal(relationshipMapNodes(Array.from({length:30},()=>({score:80}))).length,6);
+  assert.equal(relationshipMapNodes(Array.from({length:30},()=>({score:80}))).length,30);
 });
 
 test('narrow, low, and tied score groups retain honest relative positions',()=>{
@@ -44,14 +44,24 @@ test('narrow, low, and tied score groups retain honest relative positions',()=>{
 });
 
 
-test('map pages reach every participant and keep a single group distance scale', () => {
-  const entries = Array.from({ length: 30 }, (_, index) => ({ entryId: String(index), score: 100 - index * 3 }));
-  const pages = Array.from({ length: 5 }, (_, index) => relationshipMapNodes(entries, index + 1));
-  assert.deepEqual(pages.flat().map(point => point.entry.entryId), entries.map(entry => entry.entryId));
-  assert.equal(pages[0][0].distance, owner.innerRadius);
-  assert.equal(pages[4][5].distance, owner.outerRadius);
-  assert.ok(pages[1][0].distance > pages[0][5].distance);
-  assert.deepEqual(relationshipMapNodes(entries, 999), pages[4]);
-  assert.deepEqual(relationshipMapNodes(entries, NaN), pages[0]);
-  assert.deepEqual(relationshipMapNodes([{ score: NaN }, { score: null }]), []);
+test('zoom groups crowded neighbors without losing or repeating participants', () => {
+  const entries=Array.from({length:30},(_,index)=>({entryId:String(index),score:100-index*3}));
+  const nodes=relationshipMapNodes(entries);
+  const overview=projectRelationshipMap(nodes,0);
+  assert.equal(overview.count,30);
+  assert.deepEqual(overview.points.flatMap(p=>p.members).sort((a,b)=>b.score-a.score),entries);
+  assert.ok(overview.points.some(p=>p.members.length>1));
+  assert.equal(projectRelationshipMap(nodes,initialMapZoom(nodes)).count,6);
+  let previous=30;
+  for(let zoom=0;zoom<=100;zoom++){
+    const {points,count}=projectRelationshipMap(nodes,zoom);
+    assert.equal(points.length,30);
+    assert.ok(count<=previous);
+    assert.equal(points.flatMap(p=>p.members).length,count);
+    previous=count;
+  }
+  assert.equal(previous,1);
+  const ties=relationshipMapNodes(entries.map(e=>({...e,score:80})));
+  assert.equal(projectRelationshipMap(ties,100).count,30);
+  assert.deepEqual(relationshipMapNodes([{score:NaN},{score:null}]),[]);
 });
