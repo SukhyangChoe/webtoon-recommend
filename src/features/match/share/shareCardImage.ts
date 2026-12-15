@@ -53,7 +53,7 @@ export async function renderShareCardSvg(model: ShareCardModel) {
   const sources = [model.owner.imageSrc, ...(model.type === 'pair' ? [model.partner.imageSrc] : model.type === 'ranking' ? model.participants.map(entry => entry.imageSrc) : [])];
   const images = new Map<string, string>();
   await Promise.all([...new Set(sources)].map(async src => {
-    if (!src || !/^\/match\/personas\/original-v1\/[a-z_]+\.png$/.test(src)) return;
+    if (!src || !/^\/match\/personas\/(?:original-v1\/[a-z_]+\.png|approved-v2\/[a-z_]+-[ab]-portrait\.webp)$/.test(src)) return;
     try { images.set(src, await dataUrl(src)); } catch { /* Use a neutral initial, not a broken image. */ }
   }));
   const covers = new Map<string, string>();

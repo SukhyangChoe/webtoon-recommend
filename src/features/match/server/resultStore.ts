@@ -6,6 +6,7 @@ import type { MatchAnswers } from "../storage/draftTypes";
 import { getMatchDatabase } from "./database";
 import { sanitizeMatchNickname } from "./nickname.mjs";
 import type { WorkReadContext } from './workReadDeadline';
+import { characterStyleForSnapshot, isPersonaChoice } from '../config/personaImages.mjs';
 
 export type AccuracyFeedback = "almost_exact" | "mostly_right" | "slightly_off" | "very_off";
 export type RecommendationInfluence = { workCount: number; recommendationPercent: number; testPercent: number };
@@ -13,6 +14,7 @@ export type StoredSnapshot = ReturnType<typeof buildTasteSnapshot> & {
   accuracyFeedback?: AccuracyFeedback;
   profileDisplayName?: string | null;
   recommendationInfluence?: RecommendationInfluence;
+  characterChoices?: Record<string, string>;
 };
 
 type RecommendationVectorRow = { profile_id: string; canonical_webtoon_id: string; rating: number | string | null; recommended: boolean; raw_data: { recommendation?: Record<string, unknown> } | null };
@@ -122,6 +124,9 @@ export async function createTasteSnapshot(anonymousId: string, nickname: string,
       `;
       const profileId = profiles[0]?.profile_id;
       if (!profileId) throw new Error("MATCH_PROFILE_CREATE_FAILED");
+      const previous = await sql<{ choices: Record<string, string> | null }[]>`
+        select snapshot_data->'characterChoices' as choices from public.match_taste_snapshots
+        where profile_id=${profileId}::uuid order by completed_at desc, snapshot_id desc limit 1`;
 
       await sql`
         select challenges.challenge_id
@@ -147,6 +152,7 @@ export async function createTasteSnapshot(anonymousId: string, nickname: string,
           publicProfileId: randomBytes(12).toString("base64url"),
         }),
         profileDisplayName: displayName,
+        characterChoices: previous[0]?.choices ?? {},
       } as StoredSnapshot;
 
       await sql`
@@ -233,7 +239,7 @@ export async function getTasteSnapshotsByIds(snapshotIds: string[], { latestForP
 
 export async function getPublicTasteResult(publicProfileId: string) {
   const snapshot = await getTasteSnapshot(publicProfileId);
-  return snapshot ? { ...toPublicTasteResult(snapshot), nickname: snapshot.profileDisplayName ?? null } : null;
+  return snapshot ? { ...toPublicTasteResult(snapshot), nickname: snapshot.profileDisplayName ?? null, characterStyle: characterStyleForSnapshot(snapshot) } : null;
 }
 
 /** Resolve result ownership and its one navigation destination in the same snapshot read.
@@ -253,7 +259,7 @@ export async function getPublicTasteResultForViewer(publicProfileId: string, ano
   if (!row) return null;
   const snapshot = await withCurrentRecommendationTaste(storedSnapshot(row), undefined, true);
   const canManage = anonymousId !== null && row.anonymous_id.toLowerCase() === anonymousId.toLowerCase();
-  return { ...toPublicTasteResult(snapshot), nickname: snapshot.profileDisplayName ?? null, canManage,
+  return { ...toPublicTasteResult(snapshot), nickname: snapshot.profileDisplayName ?? null, characterStyle: characterStyleForSnapshot(snapshot), canManage,
     activeChallengeCode: canManage ? row.active_challenge_code : null };
 }
 
@@ -271,8 +277,9 @@ export async function isTasteResultOwner(publicProfileId: string, anonymousId: s
   return Boolean(rows[0]?.is_owner);
 }
 
-export async function updateProfileNickname(publicProfileId: string, anonymousId: string, nickname: string) {
+export async function updateProfileNickname(publicProfileId: string, anonymousId: string, nickname: string, characterChoice?: { genreKey: string; style: string }) {
   const displayName = sanitizeMatchNickname(nickname);
+  if (characterChoice && !isPersonaChoice(characterChoice.genreKey, characterChoice.style)) throw new Error("INVALID_CHARACTER_CHOICE");
   const database = getMatchDatabase();
   return database.begin(async (sql) => {
       const profiles = await sql<{ profile_id: string }[]>`
@@ -300,9 +307,15 @@ export async function updateProfileNickname(publicProfileId: string, anonymousId
       `;
 
       await sql`update public.match_profiles set display_name = ${displayName} where profile_id = ${profileId}::uuid`;
+      // Profile lock serializes edits and retests. Update every pinned result so
+      // old relationship links and new results use the same chosen identity.
+      if (characterChoice) await sql`
+        update public.match_taste_snapshots set snapshot_data=jsonb_set(snapshot_data, '{characterChoices}',
+          coalesce(snapshot_data->'characterChoices', '{}'::jsonb) || ${sql.json({ [characterChoice.genreKey]: characterChoice.style })})
+        where profile_id=${profileId}::uuid`;
       await sql`update public.match_challenges set owner_nickname = ${displayName} where owner_profile_id = ${profileId}::uuid`;
       await sql`update public.match_challenge_entries set challenger_nickname = ${displayName}, updated_at = now() where challenger_profile_id = ${profileId}::uuid`;
-    return { nickname: displayName };
+    return { nickname: displayName, ...(characterChoice ? { characterStyle: characterChoice.style } : {}) };
   });
 }
 

@@ -13,14 +13,34 @@ const PERSONAS = {
 };
 
 export const PERSONA_GENRE_KEYS = Object.freeze(Object.keys(PERSONAS));
+export const PERSONA_STYLES = Object.freeze(["base", "a", "b"]);
+
+export function isPersonaChoice(genreKey, style) {
+  return PERSONA_GENRE_KEYS.includes(genreKey) && PERSONA_STYLES.includes(style);
+}
+
+// Profile IDs are random UUIDs. Deriving the initial choice from that random seed
+// assigns once without writes during a public GET, and stays stable across devices/retests.
+export function initialPersonaStyle(profileId, genreKey) {
+  if (!profileId) return "base";
+  let hash = 2166136261;
+  for (const char of `${profileId}:${genreKey}`) hash = Math.imul(hash ^ char.charCodeAt(0), 16777619) >>> 0;
+  return PERSONA_STYLES[hash % PERSONA_STYLES.length];
+}
+
+export function characterStyleForSnapshot(snapshot) {
+  const key = snapshot?.displayGenres?.[0]?.genreKey;
+  const choice = snapshot?.characterChoices?.[key];
+  return isPersonaChoice(key, choice) ? choice : initialPersonaStyle(snapshot?.profileId, key);
+}
 
 /** Keep the two uses explicit: result portraits must not silently become SD avatars. */
-export function personaImageFor(genreKey, variant = "original") {
+export function personaImageFor(genreKey, variant = "original", style = "base") {
   const key = Object.hasOwn(PERSONAS, genreKey) ? genreKey : "fantasy";
   const [label, description] = PERSONAS[key];
   const version = variant === "sd" ? "sd-v1" : "original-v1";
   return {
-    src: `/match/personas/${version}/${key}.png`,
-    alt: variant === "sd" ? `${label} 취향 SD 캐릭터: ${description}` : `${label} 취향 캐릭터: ${description}`,
+    src: style === "a" || style === "b" ? `/match/personas/approved-v2/${key}-${style}-${variant === "sd" ? "sd" : "portrait"}.webp` : `/match/personas/${version}/${key}.png`,
+    alt: style === "a" || style === "b" ? `${label} 취향 ${variant === "sd" ? "SD " : ""}캐릭터 · 스타일 ${style.toUpperCase()}` : variant === "sd" ? `${label} 취향 SD 캐릭터: ${description}` : `${label} 취향 캐릭터: ${description}`,
   };
 }

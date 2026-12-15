@@ -18,6 +18,7 @@ import "./manager-ui.css";
 import "./typography-ui.css";
 import "./library-ui.css";
 import "./collection-ui.css";
+import "./profile-ui.css";
 import { Suspense, type CSSProperties } from "react";
 import { MatchScreenHeader } from "@/features/match/components/MatchScreenHeader";
 import { MATCH_UI_THEME } from "@/features/match/config/uiTheme.mjs";

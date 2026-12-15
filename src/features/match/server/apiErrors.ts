@@ -3,6 +3,7 @@ import "server-only";
 import { MatchDatabaseNotConfiguredError } from "./database";
 
 const STATUS_BY_CODE: Record<string, number> = {
+  INVALID_CHARACTER_CHOICE: 400,
   ACTIVE_CHALLENGE_EXISTS: 409,
   CHALLENGE_CLOSED: 410,
   CHALLENGE_ENTRY_NOT_FOUND: 404,

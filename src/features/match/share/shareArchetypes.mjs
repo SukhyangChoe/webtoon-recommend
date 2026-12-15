@@ -76,11 +76,11 @@ export function pairArchetypeFor(score) {
   return PAIR_ARCHETYPES.find((archetype) => normalized >= archetype.min) ?? OPPOSITE_SHELF_ARCHETYPE;
 }
 
-export function personalArchetypeFor(genreKey) {
+export function personalArchetypeFor(genreKey, characterStyle = "base") {
   const persona = PERSONAL_ARCHETYPES[genreKey] ?? {
     name: "다음 화 버튼 수호자",
     description: "재밌는 웹툰이라면 장르를 넘어 끝까지 확인하는 독자.",
   };
-  const image = personaImageFor(genreKey);
+  const image = personaImageFor(genreKey, "original", characterStyle);
   return { ...persona, imageSrc: image.src, imageAlt: image.alt, symbol: "★", theme: "violet" };
 }

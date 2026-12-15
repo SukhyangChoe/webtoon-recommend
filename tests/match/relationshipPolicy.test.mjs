@@ -14,9 +14,9 @@ const entries = () => denseRankEntries(Array.from({ length: 30 }, (_, index) => 
   createdAt: new Date(2026, 0, index + 1).toISOString(), hiddenByOwner: false,
 })));
 
-test("relationship map is capped at six even when thirty scores qualify", () => {
+test("relationship map includes the complete group for relative distances", () => {
   const result = selectRelationshipPage(entries().map((entry) => ({ ...entry, score: 90 })));
-  assert.equal(result.graphEntries.length, 6);
+  assert.equal(result.graphEntries.length, 30);
   assert.equal(result.pagination.totalItems, 30);
 });
 
@@ -28,11 +28,11 @@ test("the list reaches all thirty people, including scores below 60", () => {
   assert.equal(selectRelationshipPage(ranked, { page: 5 }).entries.at(-1).score, 42);
 });
 
-test("the threshold is inclusive and never silently lowered for an empty map", () => {
+test("relative map includes low and zero scores while excluding missing scores", () => {
   const result = selectRelationshipPage([{ score: 80 }, { score: 79 }, { score: 60 }, { score: 59 }, { score: 0 }, { score: NaN }]);
-  assert.deepEqual(result.graphEntries.map((entry) => entry.score), [80, 79, 60]);
+  assert.deepEqual(result.graphEntries.map((entry) => entry.score), [80, 79, 60, 59, 0]);
   assert.equal(result.entries.length, 6);
-  assert.equal(selectRelationshipPage([{ score: 59 }]).graphEntries.length, 0);
+  assert.equal(selectRelationshipPage([{ score: 59 }]).graphEntries.length, 1);
 });
 
 test("hidden people are removed from both map and pagination and restored to the same order", () => {
@@ -52,7 +52,7 @@ test("genre filters affect both views without renumbering global dense ranks", (
   assert.equal(result.entries.length, 3);
   assert.ok(result.entries.every((entry) => entry.genreKey === "ropan"));
   assert.deepEqual(result.entries.map((entry) => entry.rank), [26, 28, 30]);
-  assert.ok(result.graphEntries.every((entry) => entry.genreKey === "ropan" && entry.score >= 60));
+  assert.ok(result.graphEntries.every((entry) => entry.genreKey === "ropan"));
 });
 
 test("pagination safely clamps invalid and disappearing last pages", () => {

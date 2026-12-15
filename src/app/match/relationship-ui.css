@@ -60,24 +60,43 @@ body:has(.wm-relationship-page) .brand-bar__logo { left: 50% !important; right: 
 .match-module.match-cyan .wm-mate-list .wm-ranking-person-copy > span,
 .match-module.match-cyan .wm-mate-list .wm-ranking-person-copy > small { font-size: 14px; }
 .match-module.match-cyan .wm-mate-list .wm-ranking-person-main > b { font-size: var(--wm-font-item); }
-.wm-relationship-map { position: relative; isolation: isolate; height: clamp(300px, 43svh, 360px); margin: 0 0 8px; background: radial-gradient(ellipse, #e2faff80 0%, transparent 68%); }
-.wm-relationship-map.is-empty { height: 210px; }
+.wm-relationship-explore { margin: 18px 0 28px; }
+.wm-relationship-map { position: relative; isolation: isolate; aspect-ratio: 400 / 440; width:100%; background:#fff; }
+.wm-relationship-map.is-empty { height:210px; aspect-ratio:auto; }
 .wm-relationship-lines { position: absolute; inset: 0; width: 100%; height: 100%; z-index: -1; overflow: visible; }
-.wm-relationship-lines path { fill: none; stroke: #00c8ea; stroke-width: 1.3px; vector-effect: non-scaling-stroke; opacity: .65; }
-.wm-relationship-lines path.is-selected { stroke-width: 2px; opacity: 1; }
-.wm-relationship-node, .wm-relationship-owner { position: absolute; top: var(--node-y); left: var(--node-x); transform: translate(-50%, -50%); display: flex; flex-direction: column; align-items: center; gap: 5px; width: 112px; padding: 0; border: 0; background: transparent; color: #193640; }
+.wm-relationship-orbits circle { fill:none; stroke:#dcecef; stroke-width:1; vector-effect:non-scaling-stroke; }
+.wm-relationship-lines path { fill: none; stroke: #b9e7ee; stroke-width: 1.4px; vector-effect: non-scaling-stroke; }
+.wm-relationship-lines path.is-selected { stroke:#00a9c6; stroke-width:2px; }
+.wm-relationship-person,.wm-relationship-owner { position:absolute; top:var(--node-y); left:var(--node-x); transform:translate(-50%,-50%); }
+.wm-relationship-person { width:clamp(44px,14%,60px); height:auto; aspect-ratio:1; z-index:1; }
+.wm-relationship-person.is-inspecting { z-index:4; }
+.wm-relationship-node { display:block; width:100%; height:100%; margin:0; padding:0; border:0; border-radius:50%; background:#fff; color:#193640; touch-action:pan-y; -webkit-touch-callout:none; user-select:none; }
 .wm-persona-avatar { position: relative; display: inline-block; flex-shrink: 0; width: 76px; height: 76px; overflow: hidden; border: 1px solid #cce8f1; border-radius: 50%; background: #edfaff; }
 /* Keep the complete head and upper chest, not the full-body image shrunk to an icon. */
 .wm-persona-avatar img { position: absolute; top: -4%; left: -24%; width: 148%; max-width: none; height: auto; object-fit: contain; }
-.wm-relationship-owner .wm-persona-avatar { width: 100px; height: 100px; background: #e9faff; border-color: #afe4f0; }
-.wm-relationship-owner > strong { display: block; max-width: 112px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; font-weight: 750; }
-.wm-relationship-owner > span:last-child { font-size: 10px; line-height: 1.4; color: #547d8c; border-radius: 20px; background: #dff6fc; padding: 3px 8px; }
-.wm-relationship-node > span:last-child { display: flex; justify-content: center; gap: 4px; align-items: baseline; width: 112px; font-size: 12px; line-height: 1.4; }
-.wm-relationship-node strong { font-weight: 700; min-width: 0; max-width: 64px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.wm-relationship-node b { color: #00697f; white-space: nowrap; font-weight: 750; }
-.wm-relationship-node.is-selected .wm-persona-avatar { background: #fff6d9; border: 2px solid #00bfdc; box-shadow: 0 0 0 3px #00c8ea12; }
+.wm-relationship-owner { width:clamp(60px,20%,90px); height:auto; aspect-ratio:1; z-index:2; }
+.wm-relationship-owner .wm-persona-avatar { width:100%; height:100%; background:#fff; border:2px solid #00c8ea; box-shadow:0 0 0 3px #fff,0 4px 18px #19364012; }
+.wm-relationship-owner > strong { position:absolute; top:calc(100% + 5px); left:50%; transform:translateX(-50%); max-width:120px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:var(--wm-font-caption); line-height:1.3; font-weight:650; }
+.wm-relationship-owner > span:last-child { position:absolute; bottom:-9px; left:50%; transform:translateX(-50%); white-space:nowrap; font-size:var(--wm-font-micro); line-height:1.5; color:#007e98; background:#e6faff; border:2px solid #fff; border-radius:20px; padding:1px 8px; }
+.wm-relationship-node .wm-persona-avatar { width:100%; height:100%; background:#fff; border-color:#e0edf1; box-shadow:0 0 0 4px #fff,0 3px 12px #1936400d; pointer-events:none; }
+.wm-relationship-node .wm-persona-avatar img { pointer-events:none; -webkit-user-drag:none; }
+.wm-relationship-node.is-selected .wm-persona-avatar { border-color:#00a9c6; box-shadow:0 0 0 4px #e9fbff; }
 .wm-relationship-node.is-viewer .wm-persona-avatar { border-color: #007e98; }
-.wm-map-empty { margin: -30px auto 24px; position: relative; max-width: 290px; text-align: center; color: #647e87; font-size: 12px; line-height: 1.6; }
+.wm-relationship-tooltip { position:absolute; left:50%; bottom:calc(100% + 10px); transform:translateX(-50%); display:flex; align-items:center; gap:12px; width:max-content; max-width:min(225px,70vw); padding:10px 13px; border:1px solid #d8edf2; border-radius:14px; background:#fff; color:#193640; box-shadow:0 6px 24px #1936401a; pointer-events:none; font-size:var(--wm-font-body); line-height:1.4; }
+.wm-relationship-person[data-tooltip=below] .wm-relationship-tooltip { top:calc(100% + 10px); bottom:auto; }
+.wm-relationship-person[data-side=left] .wm-relationship-tooltip { left:0; transform:none; }
+.wm-relationship-person[data-side=right] .wm-relationship-tooltip { left:auto; right:0; transform:none; }
+.wm-relationship-tooltip strong { min-width:0; max-width:135px; overflow-wrap:anywhere; font-weight:650; }
+.wm-relationship-tooltip > span { white-space:nowrap; font-size:var(--wm-font-caption); color:#647e87; }
+.wm-relationship-tooltip b { font-size:var(--wm-font-item); color:#007e98; }
+.wm-relationship-tooltip small { font-size:var(--wm-font-caption); }
+.wm-relationship-map-hint { display:flex; flex-direction:column; gap:5px; margin:4px 0 0; text-align:center; color:#647e87; font-size:var(--wm-font-caption); line-height:1.5; }
+.wm-relationship-map-hint .is-touch { display:none; }
+.wm-map-pagination { display:flex; align-items:center; justify-content:center; gap:16px; margin:6px 0 12px; color:#647e87; font-size:var(--wm-font-caption); }
+.wm-map-pagination button { display:grid; place-items:center; width:44px; height:44px; padding:0; background:#edf8fa; color:#007e98; border:0; border-radius:50%; }
+.wm-map-pagination button .wm-icon { width:20px; height:20px; }
+@media(hover:none) { .wm-relationship-map-hint .is-pointer { display:none; } .wm-relationship-map-hint .is-touch { display:block; } }
+.wm-map-empty { margin:0 auto 24px; position:relative; max-width:320px; text-align:center; color:#647e87; font-size:var(--wm-font-caption); line-height:1.6; }
 .wm-participants-panel, .wm-link-management { margin-top: 10px; border: 1px solid #e0edf2; border-radius: 16px; background: #fff; box-shadow: 0 2px 8px #285b6b04; scroll-margin-top: 18px; }
 .wm-participants-panel > summary, .wm-link-management > summary { display: flex; gap: 9px; align-items: center; min-height: 52px; padding: 12px 14px; cursor: pointer; list-style: none; }
 .wm-relationship-page summary::-webkit-details-marker { display: none; }
@@ -165,11 +184,6 @@ body:has(.wm-relationship-page) .brand-bar__logo { left: 50% !important; right: 
 @keyframes wm-sheet-in { from { transform: translateY(24px); opacity: .4; } to { transform: translateY(0); opacity: 1; } }
 @media (max-width: 360px) {
   .match-module.match-cyan .wm-relationship-page { padding-inline: 12px; }
-  .wm-relationship-node, .wm-relationship-node > span:last-child { width: 96px; }
-  .wm-relationship-node .wm-persona-avatar { width: 66px; height: 66px; }
-  .wm-relationship-owner .wm-persona-avatar { width: 88px; height: 88px; }
-  .wm-relationship-node > span:last-child { font-size: 11px; gap: 3px; }
-  .wm-relationship-node strong { max-width: 52px; }
   .wm-ranking-person-main { gap: 6px; }
   .wm-participants-panel > summary, .wm-link-management > summary { padding-inline: 11px; gap: 7px; }
   .wm-participants-panel > summary > small { font-size: 9px; }

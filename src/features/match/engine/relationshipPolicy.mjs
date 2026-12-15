@@ -1,7 +1,5 @@
 import { PERSONA_GENRE_KEYS } from "../config/personaImages.mjs";
 
-export const RELATIONSHIP_MIN_SCORE = 60;
-export const RELATIONSHIP_MAX_PEOPLE = 6;
 export const RELATIONSHIP_PAGE_SIZE = 6;
 
 // Follow the owner's current result order; never fill gaps with unrelated genres.
@@ -30,7 +28,9 @@ export function selectRelationshipPage(entries, { page = 1, genreKey = "all", la
   const currentPage = Math.min(totalPages, Math.max(1, Number.isFinite(requested) ? Math.floor(requested) : 1));
   const offset = (currentPage - 1) * RELATIONSHIP_PAGE_SIZE;
   return {
-    graphEntries: filtered.filter((entry) => Number.isFinite(entry.score) && entry.score >= RELATIONSHIP_MIN_SCORE).slice(0, RELATIONSHIP_MAX_PEOPLE),
+    // Return every visible scored participant so the map uses the group’s true range.
+    // The client presents six at a time without recalculating that range.
+    graphEntries: filtered.filter((entry) => Number.isFinite(entry.score)),
     podiumEntries,
     participantCount: filtered.length,
     entries: listEntries.slice(offset, offset + RELATIONSHIP_PAGE_SIZE),

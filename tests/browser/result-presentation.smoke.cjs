@@ -22,10 +22,10 @@ const postgres=require('postgres');
       const request=route.request(),url=new URL(request.url());
       const reply=(body,status=200)=>route.fulfill({status,contentType:'application/json',body:JSON.stringify(body)});
       if(url.pathname.includes('analytics')||url.pathname.includes('match-events'))return reply({ok:true},202);
-      if(url.pathname.endsWith('/nickname')){
+      if(url.pathname.endsWith('/profile')){
         assert.equal(request.method(),'PATCH');patches++;
         if(nicknameFails)return reply({error:'SAVE_FAILED'},500);
-        nickname=request.postDataJSON().nickname;return reply({nickname});
+        nickname=request.postDataJSON().nickname;return reply({nickname,characterStyle:request.postDataJSON().characterStyle});
       }
       assert.equal(request.method(),'GET','no other mutations');
       if(url.pathname==='/api/v1/results/presentation-owner'){
@@ -106,7 +106,7 @@ const postgres=require('postgres');
         })),'the raised portrait does not block the logo or search control');
       }
       assert.equal(await page.locator('.wm-result-meta').count(),0);
-      assert.equal(await page.getByRole('button',{name:'닉네임 변경',exact:true}).count(),0);
+      assert.equal(await page.getByRole('button',{name:'내 프로필 편집',exact:true}).count(),0);
     }
     nickname='무협으로다시';genre='murim';
     await page.setViewportSize({width:390,height:844});await page.reload();
@@ -123,16 +123,16 @@ const postgres=require('postgres');
       })),'all drawings fit their viewboxes without clipped strokes');
     }
     await page.locator('.wm-nickname-edit').click();
-    const dialog=page.getByRole('dialog',{name:'닉네임 변경'});
+    const dialog=page.getByRole('dialog',{name:'내 프로필 편집'});
     await dialog.waitFor();assert.equal(await dialog.locator('input').inputValue(),nickname);
     assert.equal(await dialog.locator('input').getAttribute('maxlength'),'20','nickname limit is unchanged');
     await dialog.locator('input').fill('긴닉네임'.repeat(5));
-    assert.ok(await dialog.getByRole('button',{name:'저장',exact:true}).isEnabled(),'20-character nicknames remain valid');
-    await dialog.locator('input').fill('가');assert.ok(await dialog.getByRole('button',{name:'저장',exact:true}).isDisabled());
+    assert.ok(await dialog.getByRole('button',{name:'이 프로필로 저장',exact:true}).isEnabled(),'20-character nicknames remain valid');
+    await dialog.locator('input').fill('가');assert.ok(await dialog.getByRole('button',{name:'이 프로필로 저장',exact:true}).isDisabled());
     await dialog.locator('input').fill('새로운닉네임');nicknameFails=true;
-    await dialog.getByRole('button',{name:'저장',exact:true}).click();await dialog.getByText('닉네임을 변경하지 못했어요.').waitFor();
+    await dialog.getByRole('button',{name:'이 프로필로 저장',exact:true}).click();await dialog.getByText('프로필을 저장하지 못했어요. 다시 시도해 주세요.').waitFor();
     assert.equal(await dialog.locator('input').inputValue(),'새로운닉네임');nicknameFails=false;
-    await dialog.getByRole('button',{name:'저장',exact:true}).click();await dialog.waitFor({state:'hidden'});
+    await dialog.getByRole('button',{name:'이 프로필로 저장',exact:true}).click();await dialog.waitFor({state:'hidden'});
     assert.equal(await page.locator('.wm-nickname-edit > span').innerText(),'새로운닉네임');assert.equal(patches,2);
     canManage=false;nickname='긴닉네임'.repeat(5);await page.reload();await page.locator('.wm-persona-image').waitFor();
     assert.equal(await page.locator('.wm-nickname-edit').count(),0,'visitors cannot change the nickname');

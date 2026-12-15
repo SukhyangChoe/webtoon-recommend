@@ -1,3 +1,4 @@
+import { characterStyleForSnapshot } from '@/features/match/config/personaImages.mjs';
 import { readMatchJson } from '@/features/match/server/requestBody';
 import { matchJson } from '@/features/match/server/apiResponse';
 import { isAnonymousId } from "@/features/match/storage/anonymousIdentity.mjs";
@@ -16,7 +17,7 @@ export async function POST(request: Request) {
     }
     const snapshot = await createTasteSnapshot(body.anonymousId, body.nickname, body.answers);
     return matchJson(request,
-      { publicProfileId: snapshot.publicProfileId, snapshotId: snapshot.snapshotId, result: { ...toPublicTasteResult(snapshot), nickname: snapshot.profileDisplayName ?? null, accuracyFeedback: null } },
+      { publicProfileId: snapshot.publicProfileId, snapshotId: snapshot.snapshotId, result: { ...toPublicTasteResult(snapshot), nickname: snapshot.profileDisplayName ?? null, characterStyle: characterStyleForSnapshot(snapshot), accuracyFeedback: null } },
       { status: 201 },
     );
   } catch (error) {

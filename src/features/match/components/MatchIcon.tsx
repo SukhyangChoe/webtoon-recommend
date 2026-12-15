@@ -1,6 +1,7 @@
 import type { CSSProperties } from "react";
 
 const paths = {
+  check: 'm5 12 4 4L19 6',
   plus: 'M12 5v14M5 12h14',
   thumbsUp: 'M7 10H3v11h4m0-11 5-7c1-1 3 0 3 2l-1 5h5a2 2 0 0 1 2 2l-2 7a3 3 0 0 1-3 2H7V10Z',
   grip: 'M8 5h.01M16 5h.01M8 12h.01M16 12h.01M8 19h.01M16 19h.01',

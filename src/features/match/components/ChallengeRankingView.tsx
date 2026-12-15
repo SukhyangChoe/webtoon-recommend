@@ -16,13 +16,12 @@ import { MatchActionBar } from "./MatchActionBar";
 import { MatchCopyLinkButton } from './MatchCopyLinkButton';
 import { PersonaAvatar } from "./PersonaAvatar";
 import { PairScoreGauge } from './PairScoreGauge';
-import type { RelationshipPerson } from "./RelationshipMap";
-import { RelationshipPodium } from "./RelationshipPodium";
+import { RelationshipMap, type RelationshipPerson } from "./RelationshipMap";
 
 type RankingData = {
-  challengeCode: string; ownerNickname: string; ownerGenreKey: string | null; ownerTopGenreKeys: string[]; ownerPublicProfileId?: string | null; entryCount: number;
+  challengeCode: string; ownerNickname: string; ownerGenreKey: string | null; ownerCharacterStyle?: string; ownerTopGenreKeys: string[]; ownerPublicProfileId?: string | null; entryCount: number;
   status: "active" | "closed" | "deleted"; rankingVisibility: "public_by_link" | "private"; canManage: boolean;
-  podiumEntries: RelationshipPerson[]; participantCount: number; entries: RelationshipPerson[]; viewerEntry: RelationshipPerson | null;
+  graphEntries: RelationshipPerson[]; participantCount: number; entries: RelationshipPerson[]; viewerEntry: RelationshipPerson | null;
   hiddenEntries: RelationshipPerson[];
   pagination: { page: number; pageSize: number; totalItems: number; totalPages: number };
 };
@@ -38,7 +37,7 @@ function ownerHeaders(identity: Identity, json = false) {
 }
 
 async function requestRanking(challengeCode: string, identity: Identity, page: number, signal?: AbortSignal) {
-  const query = new URLSearchParams({ limit: "20", page: String(page), layout: "podium" });
+  const query = new URLSearchParams({ limit: "20", page: String(page), layout: "map" });
   if (identity.viewerProfileId) query.set("viewerProfileId", identity.viewerProfileId);
   const controller = new AbortController();
   const abort = () => controller.abort();
@@ -181,13 +180,13 @@ export function ChallengeRankingView({ challengeCode }: { challengeCode: string 
   const personalResultId = viewerProfileId || (ranking.canManage ? ranking.ownerPublicProfileId : null);
   const currentPage = ranking.pagination.page;
   const total = ranking.pagination.totalItems;
-  const podiumEntries = ranking.podiumEntries;
+  const graphEntries = ranking.graphEntries ?? [];
   const displayMenu = (entry: RelationshipPerson) => ranking.canManage ? <div className="wm-ranking-menu"><button ref={(element) => { if (element) menuButtonRefs.current.set(entry.entryId, element); else menuButtonRefs.current.delete(entry.entryId); }} type="button" className="wm-ranking-more" aria-label={`${entry.nickname}님 관리 메뉴`} aria-haspopup="menu" aria-expanded={menuId === entry.entryId} disabled={loading || Boolean(mutating)} onClick={() => setMenuId(menuId === entry.entryId ? null : entry.entryId)}><MatchIcon name="more" /></button>
     {menuId === entry.entryId ? <div className="wm-ranking-popover" role="menu" aria-label={`${entry.nickname}님 관리`}><span>{entry.nickname}</span><button ref={menuActionRef} type="button" role="menuitem" onBlur={(event) => { if (!event.currentTarget.closest(".wm-ranking-menu")?.contains(event.relatedTarget as Node | null)) setMenuId(null); }} onClick={() => { menuButtonRefs.current.get(entry.entryId)?.focus(); setMenuId(null); setHideCandidate(entry); }}><MatchIcon name="eyeOff" />랭킹에서 숨기기</button></div> : null}
   </div> : null;
   const displayEntry = (entry: RelationshipPerson, key = entry.entryId, manageable = true) => <div className={`wm-ranking-person${entry.isViewer ? " is-viewer" : ""}`} key={key}>
     <button type="button" className="wm-ranking-person-main" disabled={loading || Boolean(mutating)} onClick={() => openSummary(entry)} aria-label={`${entry.nickname}님과의 궁합 ${entry.score}%, 요약 보기`}>
-      <span className="wm-list-rank">{entry.displayRank ?? entry.rank ?? "–"}</span><PersonaAvatar genreKey={entry.genreKey} />
+      <span className="wm-list-rank">{entry.displayRank ?? entry.rank ?? "–"}</span><PersonaAvatar genreKey={entry.genreKey} characterStyle={entry.characterStyle} />
       <span className="wm-ranking-person-copy"><strong>{entry.nickname}{entry.isViewer ? <small> 나</small> : null}</strong><span>{entry.sharedGenres.length ? `함께 맞는 장르 · ${entry.sharedGenres.slice(0, 2).join(" · ")}` : entry.genreKey ? recommendationGenreLabel(entry.genreKey) : "새로운 취향"}</span>{entry.isReciprocal ? <small>이전에 본 궁합</small> : null}</span>
       <b>{entry.score}%</b>
     </button>
@@ -198,20 +197,19 @@ export function ChallengeRankingView({ challengeCode }: { challengeCode: string 
     <header className="wm-relationship-heading">
       <div className="wm-relationship-owner-name"><strong title={ranking.ownerNickname}>{ranking.ownerNickname}</strong><span>님의</span></div>
       <div className="wm-relationship-title-row">
-        <h1>취향랭킹</h1>
+        <h1>취향 관계도</h1>
         <span className="wm-relationship-count"><b>{ranking.entryCount}</b>명</span>
         {ranking.status === "closed" ? <span className="wm-closed-badge">참여 마감</span> : null}
       </div>
     </header>
     {rankingIsPrivate ? <section className="wm-ranking-empty"><h2>비공개 관계도예요</h2><p>주인장만 전체 순위를 볼 수 있어요.</p></section> : <>
-      <RelationshipPodium entries={podiumEntries} selectedId={selected?.entryId} busy={loading || Boolean(mutating)} onSelect={openSummary} />
-      {!podiumEntries.length ? <p className="wm-podium-empty">첫 번째 궁합을 기다리고 있어요.</p> : null}
+      <RelationshipMap ownerNickname={ranking.ownerNickname} ownerGenreKey={ranking.ownerGenreKey} ownerCharacterStyle={ranking.ownerCharacterStyle} entries={graphEntries} selectedId={selected?.entryId} busy={loading || Boolean(mutating)} onSelect={openSummary} />
       {total > 0 ? <details ref={listRef} className="wm-mate-list" open={listOpen} onToggle={(event) => { setListOpen(event.currentTarget.open); if (!event.currentTarget.open) setMenuId(null); }}>
         <summary><h2 id="wm-mate-list-title">전체 순위</h2>{loading ? <span className="wm-list-sort" role="status">불러오는 중…</span> : null}<MatchIcon name="down" /></summary>
         <div className="wm-participants-content">{ranking.entries.map((entry) => displayEntry(entry))}</div>
         {ranking.pagination.totalPages > 1 ? <nav className="wm-ranking-pagination" aria-label="참여자 목록 페이지"><span>{(currentPage - 1) * ranking.pagination.pageSize + 1}–{Math.min(currentPage * ranking.pagination.pageSize, total)} / {ranking.participantCount}명</span><div><button type="button" aria-label="이전 참여자 페이지" disabled={currentPage <= 1 || loading || Boolean(mutating)} onClick={() => changePage(currentPage - 1)}><MatchIcon name="chevron" className="is-back" /></button><span>{currentPage} / {ranking.pagination.totalPages}</span><button type="button" aria-label="다음 참여자 페이지" disabled={currentPage >= ranking.pagination.totalPages || loading || Boolean(mutating)} onClick={() => changePage(currentPage + 1)}><MatchIcon name="chevron" /></button></div></nav> : null}
       </details> : null}
-      {ranking.viewerEntry && ![...ranking.entries, ...podiumEntries].some((entry) => entry.entryId === ranking.viewerEntry?.entryId) ? <section className="wm-viewer-position"><h2>내 현재 위치</h2>{displayEntry(ranking.viewerEntry, "viewer-position", false)}</section> : null}
+      {ranking.viewerEntry && !ranking.entries.some((entry) => entry.entryId === ranking.viewerEntry?.entryId) ? <section className="wm-viewer-position"><h2>내 현재 위치</h2>{displayEntry(ranking.viewerEntry, "viewer-position", false)}</section> : null}
     </>}
 
     {ranking.canManage ? <details className="wm-link-management" open={managementOpen || replaceMode} onToggle={(event) => setManagementOpen(event.currentTarget.open)}><summary><MatchIcon name="settings" /><strong>링크 관리</strong><MatchIcon name="down" /></summary><div className="wm-management-content">
@@ -228,7 +226,7 @@ export function ChallengeRankingView({ challengeCode }: { challengeCode: string 
       <MatchCopyLinkButton key={`${ranking.canManage}:${ranking.status}:${ranking.challengeCode}`} challengeCode={ranking.canManage && ranking.status === 'active' ? ranking.challengeCode : undefined} />
     </MatchActionBar>
 
-    {selected ? <MatchDialog sheet titleId="wm-pair-summary-title" onClose={() => setSelected(null)}><div className="wm-pair-summary"><header><PersonaAvatar genreKey={selected.genreKey} /><div className="wm-pair-summary-copy"><h2 id="wm-pair-summary-title">{selected.nickname}님과의 궁합</h2><p>{pairArchetypeFor(selected.score).name}</p></div><PairScoreGauge score={selected.score} compact /></header><div className="wm-pair-summary-genres"><span>함께 맞는 장르</span>{selected.sharedGenres.length ? selected.sharedGenres.slice(0, 2).map((label) => <b key={label}>{label}</b>) : <p>서로 다른 장르의 매력</p>}</div>
+    {selected ? <MatchDialog sheet titleId="wm-pair-summary-title" onClose={() => setSelected(null)}><div className="wm-pair-summary"><header><PersonaAvatar genreKey={selected.genreKey} characterStyle={selected.characterStyle} /><div className="wm-pair-summary-copy"><h2 id="wm-pair-summary-title">{selected.nickname}님과의 궁합</h2><p>{pairArchetypeFor(selected.score).name}</p></div><PairScoreGauge score={selected.score} compact /></header><div className="wm-pair-summary-genres"><span>함께 맞는 장르</span>{selected.sharedGenres.length ? selected.sharedGenres.slice(0, 2).map((label) => <b key={label}>{label}</b>) : <p>서로 다른 장르의 매력</p>}</div>
       {ranking.canManage || selected.isViewer ? <Link className="match-button" href={`/match/c/${challengeCode}/match/${selected.resultId}?from=ranking`}>{selected.nickname}님과의 상세 궁합 보기 <MatchIcon name="chevron" /></Link> : <p className="wm-private-pair-note">상세 궁합은 당사자와 주인장만 볼 수 있어요.</p>}
     </div></MatchDialog> : null}
     {hideCandidate ? <MatchDialog titleId="wm-hide-title" busy={Boolean(mutating)} onClose={() => setHideCandidate(null)}><div className="wm-hide-confirm"><h2 id="wm-hide-title">{hideCandidate.nickname}님을 숨길까요?</h2><p>관계도와 랭킹에서 숨겨져요.<br />링크 관리에서 다시 복원할 수 있어요.</p><div><button type="button" className="match-button match-button--secondary" disabled={Boolean(mutating)} onClick={() => setHideCandidate(null)}>취소</button><button type="button" className="match-button" disabled={Boolean(mutating)} onClick={() => void setEntryHidden(hideCandidate, true)}>{mutating ? "숨기는 중…" : "숨기기"}</button></div></div></MatchDialog> : null}

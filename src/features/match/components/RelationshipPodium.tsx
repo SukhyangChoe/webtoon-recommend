@@ -13,7 +13,7 @@ export function RelationshipPodium({ entries, selectedId, busy, onSelect }: {
   return <section className="wm-relationship-podium" aria-label="나와 궁합이 가까운 상위 세 명">
     <div className="wm-podium-stage" data-count={entries.length}>
       {entries.map((entry, index) => {
-        const image = personaImageFor(entry.genreKey, "sd");
+        const image = personaImageFor(entry.genreKey, "sd", entry.characterStyle);
         return <div key={entry.entryId} className={`wm-podium-person wm-podium-person--${index + 1}${selectedId === entry.entryId ? " is-selected" : ""}`}>
           <button className="wm-podium-select" type="button" disabled={busy} onClick={() => onSelect(entry)} aria-label={`${entry.nickname}님과의 궁합 ${entry.score}%, 요약 보기`}>
             <span className="wm-podium-character"><Image src={image.src} alt="" width={240} height={240} sizes="(max-width: 360px) 170px, 210px" priority /></span>

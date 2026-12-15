@@ -15,7 +15,7 @@ import { MatchActionBar } from "./MatchActionBar";
 import { MatchCopyLinkButton } from "./MatchCopyLinkButton";
 import { MatchIcon } from "./MatchIcon";
 import { TastePointRow } from './TastePointRow';
-import { validateMatchNickname } from "../server/nickname.mjs";
+import { ProfileEditor } from "./ProfileEditor";
 import { PersonalRecommendationCarousel, type RecommendationWorkItem } from "./RecommendationWork";
 import { RecommendationEditor } from './RecommendationEditor';
 import { useHorizontalScrollIndicator } from "./useHorizontalScrollIndicator";
@@ -26,7 +26,7 @@ import { DailyTastePicks } from './DailyTastePicks';
 
 type DisplayGenre = { genreKey: string; displayLabel: string; stars: number };
 type TasteDetail = { category: string; value: string };
-type PublicResult = { publicProfileId: string; nickname?: string | null; canManage?: boolean; activeChallengeCode?: string | null; readerExplanation?: ReaderExplanationModel; recommendationInfluence?: { workCount: number; recommendationPercent: number; testPercent: number }; displayGenres: DisplayGenre[]; topGenres: DisplayGenre[]; wellMatchedDetails?: TasteDetail[]; wellMatchedLabels: string[]; lessMatchedLabels: string[] };
+type PublicResult = { publicProfileId: string; nickname?: string | null; characterStyle?: string; canManage?: boolean; activeChallengeCode?: string | null; readerExplanation?: ReaderExplanationModel; recommendationInfluence?: { workCount: number; recommendationPercent: number; testPercent: number }; displayGenres: DisplayGenre[]; topGenres: DisplayGenre[]; wellMatchedDetails?: TasteDetail[]; wellMatchedLabels: string[]; lessMatchedLabels: string[] };
 type ResultViewModel = PublicResult & { ownerActionPending?: boolean };
 export function MatchResultView({ publicProfileId }: { publicProfileId: string }) {
   const [result, setResult] = useState<ResultViewModel | null>(null);
@@ -36,9 +36,6 @@ export function MatchResultView({ publicProfileId }: { publicProfileId: string }
   const [recommendations, setRecommendations] = useState<RecommendationWorkItem[]>([]);
   const [editingWork, setEditingWork] = useState<RecommendationWorkItem | null>(null);
   const [nicknameOpen, setNicknameOpen] = useState(false);
-  const [nicknameInput, setNicknameInput] = useState("");
-  const [nicknameSaving, setNicknameSaving] = useState(false);
-  const [nicknameMessage, setNicknameMessage] = useState("");
   const resultTracked = useRef(false);
 
   useEffect(() => {
@@ -99,51 +96,15 @@ export function MatchResultView({ publicProfileId }: { publicProfileId: string }
     });
   }, [result]);
 
-  function openNicknameEditor() {
-    setNicknameInput(result?.nickname ?? readMatchDraft(window.localStorage)?.nickname ?? "");
-    setNicknameMessage("");
-    setNicknameOpen(true);
-  }
-
-  async function saveNickname(event: React.FormEvent) {
-    event.preventDefault();
-    const validation = validateMatchNickname(nicknameInput);
-    if (!validation.valid || nicknameSaving || !result) return;
-    setNicknameSaving(true);
-    setNicknameMessage("");
-    try {
-      const identity = ensureAnonymousId({ cookieText: document.cookie, storage: window.localStorage });
-      const response = await fetch(`/api/v1/results/${publicProfileId}/nickname`, {
-        method: "PATCH",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ anonymousId: identity.anonymousId, nickname: validation.nickname }),
-      });
-      const body = await response.json();
-      if (!response.ok) {
-        throw new Error("닉네임을 변경하지 못했어요.");
-      }
-      const nextResult = { ...result, nickname: body.nickname };
-      setResult(nextResult);
-      writePublicResult(window.localStorage, nextResult);
-      const draft = readMatchDraft(window.localStorage);
-      if (draft) writeMatchDraft(window.localStorage, { ...draft, nickname: body.nickname });
-      setNicknameOpen(false);
-    } catch (error) {
-      setNicknameMessage(error instanceof Error ? error.message : "닉네임을 변경하지 못했어요.");
-    } finally {
-      setNicknameSaving(false);
-    }
-  }
-
   if (loading) return <main className="match-page wm-screen wm-result-screen wm-result-loading"><section className="match-card match-hero"><MatchLoading message="결과를 불러오는 중이에요…" /></section></main>;
   if (!result) return <main className="match-page wm-screen wm-result-screen wm-result-loading"><section className="match-card match-hero"><h1>{loadError || '이 결과를 찾지 못했어요'}</h1><button className="match-button" onClick={() => {setLoading(true);setRetry(value=>value+1);}}>다시 불러오기</button><Link href="/match">홈으로</Link></section></main>;
   const leadGenre = result.topGenres[0];
-  const persona = personalArchetypeFor(leadGenre?.genreKey);
+  const persona = personalArchetypeFor(leadGenre?.genreKey, result.characterStyle);
   const relationshipLabel = result.activeChallengeCode ? '내 관계도' : '관계도 만들기';
   return <main className="match-page match-result-page wm-screen wm-result-screen">
     {loadError ? <p role="status" className="wm-load-error">저장된 결과를 표시하고 있어요. <button onClick={()=>setRetry(value=>value+1)}>최신 결과 다시 불러오기</button></p> : null}
     <section className="wm-result-hero">
-      <p className="wm-result-identity wm-eyebrow" aria-label="취향 결과 프로필"><span className="wm-nickname-chip">{result.canManage ? <button className="wm-nickname-edit" type="button" aria-label={`${result.nickname ?? '내'} 닉네임 변경`} aria-haspopup="dialog" aria-expanded={nicknameOpen} onClick={openNicknameEditor}><span>{result.nickname ?? '닉네임'}</span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m4 16 11-11 4 4L8 20l-5 1 1-5ZM13 7l4 4" /></svg></button> : <span className="wm-result-nickname" title={result.nickname ?? undefined}><span>{result.nickname || '닉네임'}</span></span>}</span><span className="wm-result-identity-caption">님의 웹툰 취향</span></p>
+      <p className="wm-result-identity wm-eyebrow" aria-label="취향 결과 프로필"><span className="wm-nickname-chip">{result.canManage ? <button className="wm-nickname-edit" type="button" aria-label="내 프로필 편집" title="닉네임·캐릭터 편집" aria-haspopup="dialog" aria-expanded={nicknameOpen} onClick={() => setNicknameOpen(true)}><span>{result.nickname || '닉네임'}</span><MatchIcon name="edit" /></button> : <span className="wm-result-nickname" title={result.nickname ?? undefined}><span>{result.nickname || '닉네임'}</span></span>}</span><span className="wm-result-identity-caption">님의 웹툰 취향</span></p>
       <div className="wm-result-intro">
         <div className="wm-hero-copy">
           <h1><span className="wm-result-title-mark">{resultTitlePhrases(persona.name).map((phrase: string, index: number) => <span key={phrase}>{index > 0 ? ' ' : ''}<span className="wm-result-title-phrase">{phrase}</span></span>)}</span></h1>
@@ -164,7 +125,13 @@ export function MatchResultView({ publicProfileId }: { publicProfileId: string }
       <MatchCopyLinkButton key={`${publicProfileId}:${result.canManage}:${result.ownerActionPending}:${result.activeChallengeCode ?? ''}`} challengeCode={result.ownerActionPending ? null : result.canManage ? result.activeChallengeCode ?? null : undefined} />
     </MatchActionBar>
     {result.canManage && editingWork ? <RecommendationEditor key={editingWork.canonicalWebtoonId} item={editingWork} publicProfileId={publicProfileId} onClose={() => setEditingWork(null)} onSaved={items => { setRecommendations(items); setRetry(value => value + 1); }} /> : null}
-    {result.canManage && nicknameOpen ? <div className="match-confirm-backdrop" role="presentation" onMouseDown={(event) => { if (event.currentTarget === event.target && !nicknameSaving) setNicknameOpen(false); }}><form className="match-confirm-dialog match-nickname-dialog" role="dialog" aria-modal="true" aria-labelledby="match-nickname-title" onSubmit={saveNickname}><p className="match-eyebrow">내 프로필</p><h2 id="match-nickname-title">닉네임 변경</h2><label><span>새 닉네임</span><input autoFocus type="text" minLength={2} maxLength={20} value={nicknameInput} onChange={(event) => { setNicknameInput(event.target.value); setNicknameMessage(""); }} /></label><small className={`match-field-guide${nicknameMessage ? " is-error" : ""}`}>{nicknameMessage || validateMatchNickname(nicknameInput).message}</small><div className="match-confirm-actions"><button className="match-button match-button--secondary" type="button" disabled={nicknameSaving} onClick={() => setNicknameOpen(false)}>취소</button><button className="match-button" type="submit" disabled={nicknameSaving || !validateMatchNickname(nicknameInput).valid}>{nicknameSaving ? "변경 중…" : "저장"}</button></div></form></div> : null}
+    {result.canManage && nicknameOpen ? <ProfileEditor publicProfileId={publicProfileId} nickname={result.nickname ?? ''} genreKey={leadGenre?.genreKey ?? 'fantasy'} characterStyle={result.characterStyle ?? 'base'} onClose={() => setNicknameOpen(false)} onSaved={profile => {
+      const next = { ...result, ...profile };
+      setResult(next); writePublicResult(window.localStorage, next);
+      const draft = readMatchDraft(window.localStorage);
+      if (draft) writeMatchDraft(window.localStorage, { ...draft, nickname: profile.nickname });
+      setNicknameOpen(false);
+    }} /> : null}
   </main>;
 }
 

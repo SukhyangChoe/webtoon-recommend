@@ -1,3 +1,4 @@
+import { characterStyleForSnapshot } from '../config/personaImages.mjs';
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import questionSeed from "../data/questionSeed.v0.4.json";
 import { MATCH_COMPATIBILITY_CONFIG } from "../config/compatibility.mjs";
@@ -814,6 +815,8 @@ export async function getPublicPairResult(challengeCode: string, resultId: strin
     challengerRelationship: relationshipDestination(challengerRelationship, entry.challengerProfileId, viewerProfileId),
     viewerPublicProfileId: viewerProfileId === challenge.ownerProfileId ? ownerSnapshot?.publicProfileId ?? null : viewerProfileId === entry.challengerProfileId ? challengerSnapshot?.publicProfileId ?? null : null,
     score: result.overallScore,
+    ownerCharacterStyle: characterStyleForSnapshot(ownerSnapshot),
+    challengerCharacterStyle: characterStyleForSnapshot(challengerSnapshot),
     ownerGenreKey: ownerSnapshot?.displayGenres?.[0]?.genreKey ?? null,
     challengerGenreKey: challengerSnapshot?.displayGenres?.[0]?.genreKey ?? null,
     ownerTopGenres: ownerSnapshot?.displayGenres?.slice(0, 3) ?? [],
@@ -892,7 +895,7 @@ export async function getChallengeRanking(input: { challengeCode: string; limit?
   const snapshots = current.snapshots;
   const genreKeyFor = (id: string) => snapshots[id]?.displayGenres?.[0]?.genreKey ?? null;
   const withPersona = (entry: ChallengeEntry & { rank?: number }) => ({
-    ...publicRankingEntry(entry, viewerProfileId), genreKey: genreKeyFor(entry.challengerSnapshotId),
+    ...publicRankingEntry(entry, viewerProfileId), genreKey: genreKeyFor(entry.challengerSnapshotId), characterStyle: characterStyleForSnapshot(snapshots[entry.challengerSnapshotId]),
   });
   const publicEntries = ranked.map(withPersona);
   const relationship = selectRelationshipPage(publicEntries, {
@@ -907,6 +910,7 @@ export async function getChallengeRanking(input: { challengeCode: string; limit?
     viewerEntry: publicEntries.find((entry) => entry.isViewer && ![...relationship.entries, ...(input.layout === "podium" ? relationship.podiumEntries : [])].some((item: { entryId: string }) => item.entryId === entry.entryId)) ?? null,
     hiddenEntries,
     ownerGenreKey: genreKeyFor(challenge.ownerSnapshotId),
+    ownerCharacterStyle: characterStyleForSnapshot(snapshots[challenge.ownerSnapshotId]),
     ownerTopGenreKeys: relationshipGenreKeys(snapshots[challenge.ownerSnapshotId]?.displayGenres),
     ownerPublicProfileId: canManage ? snapshots[challenge.ownerSnapshotId]?.publicProfileId ?? null : null,
     ...relationship,
