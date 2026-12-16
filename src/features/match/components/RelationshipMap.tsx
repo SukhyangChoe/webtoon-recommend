@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type PointerEvent } from "react";
 import { PersonaAvatar } from "./PersonaAvatar";
-import { RELATIONSHIP_MAP, initialMapZoom, projectRelationshipMap, RELATIONSHIP_MAP_RINGS, relationshipMapNodes } from "../config/relationshipMapLayout.mjs";
+import { RELATIONSHIP_MAP, initialMapZoom, projectRelationshipMap, relationshipMapGuides, relationshipMapNodes } from "../config/relationshipMapLayout.mjs";
 
 export type RelationshipPerson = {
   entryId: string; resultId: string; nickname: string; score: number; rank: number | null;
@@ -15,9 +15,11 @@ export function RelationshipMap({ ownerNickname, ownerGenreKey, ownerCharacterSt
   onSelect: (entry: RelationshipPerson) => void;
 }) {
   const nodes = useMemo(() => relationshipMapNodes(entries), [entries]);
+  const guides = useMemo(() => relationshipMapGuides(nodes), [nodes]);
   const [manualZoom, setZoom] = useState<number | null>(null);
   const zoom = manualZoom ?? initialMapZoom(nodes);
-  const { points, scale, count }: {
+  const { points, scale, count, diameter }: {
+    diameter: number;
     points: Array<{ entry: RelationshipPerson; x: number; y: number; members: RelationshipPerson[] }>;
     scale: number;
     count: number;
@@ -101,9 +103,21 @@ export function RelationshipMap({ ownerNickname, ownerGenreKey, ownerCharacterSt
   };
   return <section className="wm-relationship-explore" aria-label={`${ownerNickname}님과의 취향 관계도`}>
   <div className={`wm-relationship-map${entries.length ? "" : " is-empty"}`}>
-    <div className="wm-map-scene">
+    <div className="wm-map-scene" style={{
+      "--map-face-size": `${diameter / 4}%`,
+      "--map-owner-size": `${20 + 7 * (scale - 1)}%`,
+    } as React.CSSProperties}>
     <svg className="wm-relationship-lines" viewBox="0 0 400 440" aria-hidden="true">
-      {entries.length ? <g className="wm-relationship-orbits">{RELATIONSHIP_MAP_RINGS.map(radius=><circle key={radius} cx="200" cy="220" r={radius * scale}/>)}</g> : null}
+      <g className="wm-relationship-orbits">
+        {guides.map(({ radius, score, dx, dy }) => (
+          <g key={radius} opacity={Math.min(1, Math.max(0, (186 - radius * scale) / 18))}>
+            <circle cx="200" cy="220" r={radius * scale}/>
+            <text x={200 + dx * scale} y={220 + dy * scale} textAnchor="middle" dominantBaseline="central">
+                  {Math.round(score)}%
+            </text>
+          </g>
+        ))}
+      </g>
       {points.map(({entry,x,y,members}) => {
         const middleX=(RELATIONSHIP_MAP.x+x)/2,middleY=(RELATIONSHIP_MAP.y+y)/2;
         return <path style={{opacity: members.length ? 1 : 0}} key={entry.entryId} className={preview?.id===entry.entryId||selectedId===entry.entryId ? "is-selected" : ""} d={`M200 220 Q${middleX+8} ${middleY-8}, ${x} ${y}`} />;
@@ -137,7 +151,7 @@ export function RelationshipMap({ ownerNickname, ownerGenreKey, ownerCharacterSt
         {members.slice(0, 5).map((member, index, faces) => {
           const offset = index / (faces.length - 1) - 0.5;
           return <span key={member.entryId} className="wm-map-stack-face" aria-hidden="true"
-            style={{ left: `${50 + offset * 46}%`, top: `${50 + offset * 22}%` }}>
+            style={{ left: `${50 + offset * 32}%`, top: `${50 + offset * 22}%` }}>
             <PersonaAvatar genreKey={member.genreKey} characterStyle={member.characterStyle} priority />
           </span>;
         })}

@@ -1,6 +1,38 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { RELATIONSHIP_MAP as owner, relationshipMapNodes, initialMapZoom, projectRelationshipMap } from '../../src/features/match/config/relationshipMapLayout.mjs';
+import { RELATIONSHIP_MAP as owner, relationshipMapNodes, initialMapZoom, projectRelationshipMap, relationshipMapGuides } from '../../src/features/match/config/relationshipMapLayout.mjs';
+
+test('guide labels follow the participant score range, including ties', () => {
+  const nodes = relationshipMapNodes([90, 80, 70, 60].map(score => ({ score })));
+  const guides = relationshipMapGuides(nodes);
+  assert.deepEqual(guides.map(g => g.score), [90, 80, 70, 60]);
+  guides.forEach(({ dx, dy, radius }, i) => {
+    assert.ok(Math.abs(Math.hypot(dx, dy) - radius) < 1e-8);
+    assert.ok(Math.abs(radius - nodes[i].distance) < 1e-8);
+  });
+  assert.deepEqual(relationshipMapGuides([]), []);
+  const tied = relationshipMapNodes([{ score: 73 }, { score: 73 }]);
+  assert.deepEqual(relationshipMapGuides(tied).map(g => g.score), [73]);
+});
+
+test('zoom grows faces continuously while keeping visible faces and guides aligned', () => {
+  const nodes = relationshipMapNodes([90, 80, 70, 60].map(score => ({ score })));
+  const guides = relationshipMapGuides(nodes);
+  let previous = 0;
+  for (let zoom = 0; zoom <= 100; zoom++) {
+    const { points, scale, diameter } = projectRelationshipMap(nodes, zoom);
+    assert.ok(diameter > previous);
+    if (zoom) assert.ok(diameter - previous < 1);
+    previous = diameter;
+    points.forEach(({ x, y, members }, i) => {
+      if (!members.length) return;
+      const distance = Math.hypot(x - owner.x, y - owner.y);
+      assert.ok(Math.abs(distance - guides[i].radius * scale) < 1e-8);
+      assert.ok(distance + diameter * 0.66 <= owner.width / 2);
+    });
+  }
+  assert.ok(previous > 80);
+});
 
 test('group maximum and minimum use the full radial range with equal score intervals',()=>{
   const rows=relationshipMapNodes([81,79,77,75,73,71].map(score=>({score})));
@@ -64,4 +96,35 @@ test('zoom groups crowded neighbors without losing or repeating participants', (
   const ties=relationshipMapNodes(entries.map(e=>({...e,score:80})));
   assert.equal(projectRelationshipMap(ties,100).count,30);
   assert.deepEqual(relationshipMapNodes([{score:NaN},{score:null}]),[]);
+});
+
+test('slow zoom-out keeps visible people on the same bearing and in the same stack', () => {
+  const nodes = relationshipMapNodes(Array.from({ length: 30 }, (_, i) => ({
+    entryId: String(i), score: 100 - i * 3,
+  })));
+  let previous = new Map();
+  for (let zoom = 100; zoom >= 0; zoom--) {
+    const current = new Map();
+    for (const point of projectRelationshipMap(nodes, zoom).points) {
+      for (const member of point.members) current.set(member.entryId, point);
+    }
+    for (const [id, before] of previous) {
+      const after = current.get(id);
+      assert.equal(after?.entry.entryId, before.entry.entryId);
+      const dx = before.x - owner.x, dy = before.y - owner.y;
+      const x = after.x - owner.x, y = after.y - owner.y;
+      assert.ok(Math.abs(dx * y - dy * x) < 1e-6);
+      assert.ok(Math.hypot(x, y) <= Math.hypot(dx, dy) + 1e-6);
+      assert.ok(Math.hypot(x - dx, y - dy) < 2.1);
+    }
+    previous = current;
+  }
+  assert.equal(previous.size, nodes.length);
+  const angles = [...new Set(previous.values())].map(p => Math.atan2(p.y - owner.y, p.x - owner.x));
+  assert.ok(angles.length >= 12);
+  for (const [i, angle] of angles.entries()) {
+    for (const other of angles.slice(i + 1)) {
+      assert.ok(Math.cos(angle - other) <= Math.cos(Math.PI / 18) + 1e-6);
+    }
+  }
 });

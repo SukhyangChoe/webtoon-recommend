@@ -68,13 +68,17 @@ body:has(.wm-relationship-page) .brand-bar__logo { left: 50% !important; right: 
 .wm-relationship-lines path { fill: none; stroke: #b9e7ee; stroke-width: 1.4px; vector-effect: non-scaling-stroke; }
 .wm-relationship-lines path.is-selected { stroke:#00a9c6; stroke-width:2px; }
 .wm-relationship-person,.wm-relationship-owner { position:absolute; top:var(--node-y); left:var(--node-x); transform:translate(-50%,-50%); }
-.wm-relationship-person { width:clamp(44px,14%,60px); height:auto; aspect-ratio:1; z-index:1; }
+.wm-relationship-orbits text {
+  fill:#7697a4; font-size:12px; font-weight:500; stroke:white; stroke-width:5px;
+  stroke-linejoin:round; paint-order:stroke fill;
+}
+.wm-relationship-person { width:var(--map-face-size); height:auto; aspect-ratio:1; z-index:1; }
 .wm-relationship-person.is-inspecting { z-index:4; }
 .wm-relationship-node { display:block; width:100%; height:100%; margin:0; padding:0; border:0; border-radius:50%; background:#fff; color:#193640; touch-action:pan-y; -webkit-touch-callout:none; user-select:none; }
 .wm-persona-avatar { position: relative; display: inline-block; flex-shrink: 0; width: 76px; height: 76px; overflow: hidden; border: 1px solid #cce8f1; border-radius: 50%; background: #edfaff; }
 /* Keep the complete head and upper chest, not the full-body image shrunk to an icon. */
 .wm-persona-avatar img { position: absolute; top: -4%; left: -24%; width: 148%; max-width: none; height: auto; object-fit: contain; }
-.wm-relationship-owner { width:clamp(60px,20%,90px); height:auto; aspect-ratio:1; z-index:2; }
+.wm-relationship-owner { width:var(--map-owner-size); height:auto; aspect-ratio:1; z-index:2; }
 .wm-relationship-owner .wm-persona-avatar { width:100%; height:100%; background:#fff; border:2px solid #00c8ea; box-shadow:0 0 0 3px #fff,0 4px 18px #19364012; }
 .wm-relationship-owner > strong { position:absolute; top:calc(100% + 5px); left:50%; transform:translateX(-50%); max-width:120px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:var(--wm-font-caption); line-height:1.3; font-weight:650; }
 .wm-relationship-owner > span:last-child { position:absolute; bottom:-9px; left:50%; transform:translateX(-50%); white-space:nowrap; font-size:var(--wm-font-micro); line-height:1.5; color:#007e98; background:#e6faff; border:2px solid #fff; border-radius:20px; padding:1px 8px; }
@@ -102,14 +106,15 @@ body:has(.wm-relationship-page) .brand-bar__logo { left: 50% !important; right: 
   touch-action:manipulation; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none;
 }
 .wm-map-stack-face {
-  position:absolute; width:78%; aspect-ratio:1; transform:translate(-50%,-50%); pointer-events:none;
+  position:absolute; width:100%; aspect-ratio:1; transform:translate(-50%,-50%); pointer-events:none;
 }
 .wm-map-stack-face .wm-persona-avatar {
   display:block; width:100%; height:100%; background:white;
   box-shadow:0 0 0 2px white, 0 2px 7px #163c5033;
 }
 .wm-map-cluster[aria-expanded=true] .wm-persona-avatar { box-shadow:0 0 0 2px #00c8ea, 0 2px 9px #007e9833; }
-.wm-map-cluster, .wm-relationship-node { animation:wm-map-appear .23s ease; }
+.wm-map-stack-face { transition: left .18s ease, top .18s ease; }
+.wm-map-stack-face:not(:first-child) { animation:wm-map-appear .2s ease; }
 @keyframes wm-map-appear { from { opacity:0; } }
 .wm-map-popover {
   --w:min(222px,98cqw);
@@ -145,7 +150,8 @@ body:has(.wm-relationship-page) .brand-bar__logo { left: 50% !important; right: 
 .wm-map-zoom output { grid-column:1 / -1; font-variant-numeric:tabular-nums; color:#193640; }
 @media(prefers-reduced-motion:reduce) {
   .wm-map-scene, .wm-relationship-person, .wm-relationship-lines path { transition:none; }
-  .wm-map-popover, .wm-map-cluster, .wm-relationship-node { animation:none; }
+  .wm-map-popover, .wm-map-stack-face:not(:first-child) { animation:none; }
+  .wm-map-stack-face { transition:none; }
 }
 @media(hover:none) { .wm-relationship-map-hint .is-pointer { display:none; } .wm-relationship-map-hint .is-touch { display:block; } }
 .wm-map-empty { margin:0 auto 24px; position:relative; max-width:320px; text-align:center; color:#647e87; font-size:var(--wm-font-caption); line-height:1.6; }
