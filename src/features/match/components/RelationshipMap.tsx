@@ -105,23 +105,24 @@ export function RelationshipMap({ ownerNickname, ownerGenreKey, ownerCharacterSt
   <div className={`wm-relationship-map${entries.length ? "" : " is-empty"}`}>
     <div className="wm-map-scene" style={{
       "--map-face-size": `${diameter / 4}%`,
-      "--map-owner-size": `${20 + 7 * (scale - 1)}%`,
+      "--map-owner-size": `${18 + 6 * (scale - 1)}%`,
     } as React.CSSProperties}>
     <svg className="wm-relationship-lines" viewBox="0 0 400 440" aria-hidden="true">
-      <g className="wm-relationship-orbits">
-        {guides.map(({ radius, score, dx, dy }) => (
-          <g key={radius} opacity={Math.min(1, Math.max(0, (186 - radius * scale) / 18))}>
-            <circle cx="200" cy="220" r={radius * scale}/>
-            <text x={200 + dx * scale} y={220 + dy * scale} textAnchor="middle" dominantBaseline="central">
-                  {Math.round(score)}%
-            </text>
-          </g>
-        ))}
-      </g>
       {points.map(({entry,x,y,members}) => {
         const middleX=(RELATIONSHIP_MAP.x+x)/2,middleY=(RELATIONSHIP_MAP.y+y)/2;
         return <path style={{opacity: members.length ? 1 : 0}} key={entry.entryId} className={preview?.id===entry.entryId||selectedId===entry.entryId ? "is-selected" : ""} d={`M200 220 Q${middleX+8} ${middleY-8}, ${x} ${y}`} />;
       })}
+      <g className="wm-relationship-orbits">
+        {guides.map(({ radius, score, dx, dy }) => (
+          <g key={radius} opacity={Math.min(1, Math.max(0, (186 - radius * scale) / 18))}>
+            <circle cx="200" cy="220" r={radius * scale}/>
+            <g transform={`translate(${200 + dx * scale} ${220 + dy * scale})`}>
+              <rect x="-19" y="-8" width="38" height="16" rx="8" />
+              <text textAnchor="middle" dominantBaseline="central">{`${Math.round(score)}%`}</text>
+            </g>
+          </g>
+        ))}
+      </g>
     </svg>
     <div className="wm-relationship-owner" aria-label={`${ownerNickname}님, 관계도 주인장`} style={{ "--node-x": "50%", "--node-y": "50%" } as CSSProperties}>
       <PersonaAvatar genreKey={ownerGenreKey} characterStyle={ownerCharacterStyle} priority /><span>주인장</span>

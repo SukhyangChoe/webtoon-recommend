@@ -33,19 +33,24 @@ export function relationshipMapGuides(nodes) {
   });
 }
 
-// Look around the preferred bearing for a free spot on this exact score ring.
-// A small angular gap keeps distant rings from lining up like spokes.
+const avatarDiameter = 42;
+const minSpacing = avatarDiameter + 8;
+
+// Preserve the score radius. Prefer distinct bearings, but use any open
+// part of the ring before combining people into a stack.
 function freePosition(anchors, distance, preferred) {
-  for (let i = 0; i < 180; i++) {
-    const angle = preferred + (i % 2 ? i + 1 : -i) * degree;
+  let fallback = null;
+  for (let i = 0; i < 360; i++) {
+    const angle = preferred + (i % 2 ? i + 1 : -i) * degree / 2;
     const x = RELATIONSHIP_MAP.x + Math.cos(angle) * distance;
     const y = RELATIONSHIP_MAP.y + Math.sin(angle) * distance;
-    if (anchors.every(anchor => Math.cos(angle - anchor.angle) <= Math.cos(10 * degree)
-      && Math.hypot(x - anchor.x, y - anchor.y) >= 68)) {
+    if (anchors.some(anchor => Math.hypot(x - anchor.x, y - anchor.y) < minSpacing)) continue;
+    if (anchors.every(anchor => Math.cos(angle - anchor.angle) <= Math.cos(10 * degree))) {
       return { x, y, angle };
     }
+    fallback ??= { x, y, angle };
   }
-  return null;
+  return fallback;
 }
 
 /** Place the whole map once. Zoom must never change a person's group or bearing. */
@@ -53,16 +58,20 @@ export function relationshipMapNodes(entries) {
   const people = entries.filter(entry => Number.isFinite(entry.score)).sort((a,b) => b.score - a.score);
   const scores = people.map(entry => Math.max(0, Math.min(100, entry.score)));
   const minimum = Math.min(...scores), maximum = Math.max(...scores);
-  const angles = people.length === 1 ? [-90] : people.length === 2 ? [-145, -35]
-    : people.length === 3 ? [-90, 30, 150]
-      : people.length === 4 ? [-135, -45, 45, 135]
-        : people.length === 5 ? [-90, -18, 54, 126, 198]
-          : [-90, -30, 210, 30, 150, 90];
+  let ringStart = 0;
+  let ringEnd = 0;
   const anchors = [];
   return people.map((entry, index) => {
     const progress = maximum > minimum ? (maximum - scores[index]) / (maximum - minimum) : .5;
     const distance = RELATIONSHIP_MAP.innerRadius + progress * (RELATIONSHIP_MAP.outerRadius - RELATIONSHIP_MAP.innerRadius);
-    const preferred = index < angles.length ? angles[index] * degree : index * goldenAngle - Math.PI / 2;
+    if (index === ringEnd) {
+      ringStart = index;
+      while (ringEnd < scores.length && scores[ringEnd] === scores[index]) ringEnd++;
+    }
+    // Space ties uniformly and rotate the starting point between rings.
+    const capacity = Math.floor(Math.PI / Math.asin(minSpacing / (2 * distance)));
+    const slots = Math.min(ringEnd - ringStart, capacity);
+    const preferred = ringStart * goldenAngle - Math.PI / 2 + 2 * Math.PI * (index - ringStart) / slots;
     const position = freePosition(anchors, distance, preferred);
     if (position) {
       anchors.push({ ...position, index, distance, extras: 0 });
@@ -104,5 +113,5 @@ export function projectRelationshipMap(nodes, zoom) {
     points[node.anchorIndex].members.push(node.entry);
     count++;
   }
-  return { points, scale, count, diameter: 48 * scale };
+  return { points, scale, count, diameter: avatarDiameter * scale };
 }

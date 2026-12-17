@@ -31,7 +31,7 @@ test('zoom grows faces continuously while keeping visible faces and guides align
       assert.ok(distance + diameter * 0.66 <= owner.width / 2);
     });
   }
-  assert.ok(previous > 80);
+  assert.ok(previous > 75 && previous < 80);
 });
 
 test('group maximum and minimum use the full radial range with equal score intervals',()=>{
@@ -120,11 +120,27 @@ test('slow zoom-out keeps visible people on the same bearing and in the same sta
     previous = current;
   }
   assert.equal(previous.size, nodes.length);
-  const angles = [...new Set(previous.values())].map(p => Math.atan2(p.y - owner.y, p.x - owner.x));
-  assert.ok(angles.length >= 12);
-  for (const [i, angle] of angles.entries()) {
-    for (const other of angles.slice(i + 1)) {
-      assert.ok(Math.cos(angle - other) <= Math.cos(Math.PI / 18) + 1e-6);
+  const visible = [...new Set(previous.values())];
+  assert.ok(visible.length >= 20);
+  for (const [i, point] of visible.entries()) {
+    for (const other of visible.slice(i + 1)) {
+      assert.ok(Math.hypot(point.x - other.x, point.y - other.y) >= 50 - 1e-6);
     }
+  }
+});
+
+test('tied scores spread evenly around the same ring without premature stacking', () => {
+  const nodes = relationshipMapNodes(Array.from({ length: 14 }, (_, i) => ({
+    entryId: String(i), score: 80,
+  })));
+  const { points, diameter } = projectRelationshipMap(nodes, 0);
+  assert.equal(diameter, 42);
+  for (const [i, point] of points.entries()) {
+    assert.equal(point.members.length, 1);
+    const next = points[(i + 1) % points.length];
+    const radius = Math.hypot(point.x - owner.x, point.y - owner.y);
+    assert.ok(Math.abs(radius - nodes[0].distance) < 1e-6);
+    const expectedGap = 2 * radius * Math.sin(Math.PI / points.length);
+    assert.ok(Math.abs(Math.hypot(point.x - next.x, point.y - next.y) - expectedGap) < 1e-6);
   }
 });
