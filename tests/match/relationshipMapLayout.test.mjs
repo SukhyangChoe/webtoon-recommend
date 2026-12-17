@@ -12,7 +12,7 @@ test('guide labels follow the participant score range, including ties', () => {
   });
   assert.deepEqual(relationshipMapGuides([]), []);
   const tied = relationshipMapNodes([{ score: 73 }, { score: 73 }]);
-  assert.deepEqual(relationshipMapGuides(tied).map(g => g.score), [73]);
+  assert.deepEqual(relationshipMapGuides(tied).map(g => g.score), [70]);
 });
 
 test('zoom grows faces continuously while keeping visible faces and guides aligned', () => {
@@ -31,11 +31,11 @@ test('zoom grows faces continuously while keeping visible faces and guides align
       assert.ok(distance + diameter * 0.66 <= owner.width / 2);
     });
   }
-  assert.ok(previous > 75 && previous < 80);
+  assert.ok(previous > 85 && previous < 87);
 });
 
 test('group maximum and minimum use the full radial range with equal score intervals',()=>{
-  const rows=relationshipMapNodes([81,79,77,75,73,71].map(score=>({score})));
+  const rows=relationshipMapNodes([80,78,76,74,72,70].map(score=>({score})));
   const distances=rows.map(point=>Math.hypot(point.x-owner.x,point.y-owner.y));
   assert.ok(distances.every((value,index)=>!index||value>distances[index-1]));
   assert.ok(Math.abs(distances[0]-owner.innerRadius)<1e-8);
@@ -65,14 +65,14 @@ test('narrow, low, and tied score groups retain honest relative positions',()=>{
   for(const scores of [[79,78,77],[31,20,4],[100,99,98]]){
     const rows=relationshipMapNodes(scores.map(score=>({score})));
     assert.equal(rows[0].distance,owner.innerRadius);
-    assert.equal(rows[2].distance,owner.outerRadius);
+    assert.ok(rows[2].distance > rows[1].distance && rows[2].distance <= owner.outerRadius);
   }
   const tied=relationshipMapNodes([{score:80},{score:80}]);
-  assert.ok(tied.every(row=>row.distance===(owner.innerRadius+owner.outerRadius)/2));
+  assert.ok(tied.every(row=>row.distance===owner.innerRadius));
   const before=relationshipMapNodes([{score:80},{score:75},{score:70}]);
   const after=relationshipMapNodes([{score:80},{score:75}]);
   assert.equal(before[1].distance,(owner.innerRadius+owner.outerRadius)/2);
-  assert.equal(after[1].distance,owner.outerRadius,'the outside boundary follows the current group');
+  assert.equal(after[1].distance,before[1].distance,'the same decade keeps its scale');
 });
 
 
@@ -143,4 +143,17 @@ test('tied scores spread evenly around the same ring without premature stacking'
     const expectedGap = 2 * radius * Math.sin(Math.PI / points.length);
     assert.ok(Math.abs(Math.hypot(point.x - next.x, point.y - next.y) - expectedGap) < 1e-6);
   }
+});
+
+test('guides step down by ten from the best score without rounding participants', () => {
+  const nodes = relationshipMapNodes([87, 80, 70, 60, 52].map(score => ({ score })));
+  const guides = relationshipMapGuides(nodes);
+  assert.deepEqual(guides.map(g => g.score), [80, 70, 60, 50]);
+  assert.equal(nodes[0].distance, owner.innerRadius);
+  assert.ok(nodes[0].distance < guides[0].radius);
+  assert.ok(nodes.at(-1).distance < guides.at(-1).radius);
+  for (const [i, node] of nodes.slice(1, 4).entries()) {
+    assert.equal(node.distance, guides[i].radius);
+  }
+  assert.deepEqual(nodes.map(node => node.entry.score), [87, 80, 70, 60, 52]);
 });

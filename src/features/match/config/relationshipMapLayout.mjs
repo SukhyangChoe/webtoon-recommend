@@ -1,20 +1,33 @@
 export const RELATIONSHIP_MAP = Object.freeze({
-  width: 400, height: 440, x: 200, y: 220, innerRadius: 76, outerRadius: 168,
+  width: 400, height: 440, x: 200, y: 220, innerRadius: 66, outerRadius: 168,
 });
-export const RELATIONSHIP_MAP_RINGS = Object.freeze(Array.from({ length: 4 }, (_, index) =>
-  RELATIONSHIP_MAP.innerRadius + (RELATIONSHIP_MAP.outerRadius - RELATIONSHIP_MAP.innerRadius) * index / 3));
+
+const clampScore = score => Math.max(0, Math.min(100, score));
+
+// Keep the actual scores continuous and put only the guides on 10% boundaries.
+function scoreScale(high, low, count) {
+  const first = Math.floor(high / 10) * 10;
+  const last = Math.floor(low / 10) * 10;
+  const { innerRadius, outerRadius } = RELATIONSHIP_MAP;
+  // Leave room around the owner if everyone shares the same score.
+  const start = high === low && count >= 6 ? (innerRadius + outerRadius) / 2 : innerRadius;
+  const span = Math.max(high - last, 10);
+  const distanceFor = score => start + (high - score) / span * (outerRadius - start);
+  return { first, last, distanceFor };
+}
 
 const goldenAngle = Math.PI * (3 - Math.sqrt(5));
 const degree = Math.PI / 180;
 
 export function relationshipMapGuides(nodes) {
   if (!nodes.length) return [];
-  const high = nodes[0].entry.score;
-  const low = nodes[nodes.length - 1].entry.score;
+  const { first, last, distanceFor } = scoreScale(
+    clampScore(nodes[0].entry.score), clampScore(nodes.at(-1).entry.score), nodes.length,
+  );
   const anchors = nodes.filter((node, index) => node.anchorIndex === index);
-  const radii = high === low ? [nodes[0].distance] : RELATIONSHIP_MAP_RINGS;
-  return radii.map((radius, index) => {
-    const score = high - (high - low) * index / 3;
+  const guides = [];
+  for (let score = first; score >= last; score -= 10) {
+    const radius = distanceFor(score);
     // Pick a clear spot once, so zooming never moves a label around its ring.
     let angle = -60;
     let best = -Infinity;
@@ -23,14 +36,17 @@ export function relationshipMapGuides(nodes) {
       const x = RELATIONSHIP_MAP.x + radius * Math.cos(a);
       const y = RELATIONSHIP_MAP.y + radius * Math.sin(a);
       const clearance = Math.min(...anchors.map(node => Math.hypot(x - node.x, y - node.y)));
-      const quality = Math.min(clearance, 56) - Math.min(i, 360 - i) * 0.04;
+      const crowded = guides.some(g => Math.abs(x - RELATIONSHIP_MAP.x - g.dx) < 40
+        && Math.abs(y - RELATIONSHIP_MAP.y - g.dy) < 18);
+      const quality = Math.min(clearance, 56) - Math.min(i, 360 - i) * 0.04 - (crowded ? 100 : 0);
       if (quality > best) {
         best = quality;
         angle = i - 60;
       }
     }
-    return { radius, score, dx: radius * Math.cos(angle * degree), dy: radius * Math.sin(angle * degree) };
-  });
+    guides.push({ radius, score, dx: radius * Math.cos(angle * degree), dy: radius * Math.sin(angle * degree) });
+  }
+  return guides;
 }
 
 const avatarDiameter = 42;
@@ -56,14 +72,14 @@ function freePosition(anchors, distance, preferred) {
 /** Place the whole map once. Zoom must never change a person's group or bearing. */
 export function relationshipMapNodes(entries) {
   const people = entries.filter(entry => Number.isFinite(entry.score)).sort((a,b) => b.score - a.score);
-  const scores = people.map(entry => Math.max(0, Math.min(100, entry.score)));
-  const minimum = Math.min(...scores), maximum = Math.max(...scores);
+  if (!people.length) return [];
+  const scores = people.map(entry => clampScore(entry.score));
+  const { distanceFor } = scoreScale(scores[0], scores.at(-1), scores.length);
   let ringStart = 0;
   let ringEnd = 0;
   const anchors = [];
   return people.map((entry, index) => {
-    const progress = maximum > minimum ? (maximum - scores[index]) / (maximum - minimum) : .5;
-    const distance = RELATIONSHIP_MAP.innerRadius + progress * (RELATIONSHIP_MAP.outerRadius - RELATIONSHIP_MAP.innerRadius);
+    const distance = distanceFor(scores[index]);
     if (index === ringEnd) {
       ringStart = index;
       while (ringEnd < scores.length && scores[ringEnd] === scores[index]) ringEnd++;
