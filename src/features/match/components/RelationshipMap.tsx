@@ -16,6 +16,7 @@ export function RelationshipMap({ ownerNickname, ownerGenreKey, ownerCharacterSt
 }) {
   const nodes = useMemo(() => relationshipMapNodes(entries), [entries]);
   const guides = useMemo(() => relationshipMapGuides(nodes), [nodes]);
+  const innerRingScore = guides[0]?.score ?? Infinity;
   const [manualZoom, setZoom] = useState<number | null>(null);
   const zoom = manualZoom ?? initialMapZoom(nodes);
   const { points, scale, count, diameter }: {
@@ -109,6 +110,7 @@ export function RelationshipMap({ ownerNickname, ownerGenreKey, ownerCharacterSt
     } as React.CSSProperties}>
     <svg className="wm-relationship-lines" viewBox="0 0 400 440" aria-hidden="true">
       {points.map(({entry,x,y,members}) => {
+        if (entry.score < innerRingScore) return null;
         const middleX=(RELATIONSHIP_MAP.x+x)/2,middleY=(RELATIONSHIP_MAP.y+y)/2;
         return <path style={{opacity: members.length ? 1 : 0}} key={entry.entryId} className={preview?.id===entry.entryId||selectedId===entry.entryId ? "is-selected" : ""} d={`M200 220 Q${middleX+8} ${middleY-8}, ${x} ${y}`} />;
       })}
