@@ -19,9 +19,8 @@ export function RelationshipMap({ ownerNickname, ownerGenreKey, ownerCharacterSt
   const innerRingScore = guides[0]?.score ?? Infinity;
   const [manualZoom, setZoom] = useState<number | null>(null);
   const zoom = manualZoom ?? initialMapZoom(nodes);
-  const { points, scale, count, diameter }: {
-    diameter: number;
-    points: Array<{ entry: RelationshipPerson; x: number; y: number; members: RelationshipPerson[] }>;
+  const { points, scale, count }: {
+    points: Array<{ entry: RelationshipPerson; x: number; y: number; diameter: number; members: RelationshipPerson[] }>;
     scale: number;
     count: number;
   } = projectRelationshipMap(nodes, zoom);
@@ -105,8 +104,7 @@ export function RelationshipMap({ ownerNickname, ownerGenreKey, ownerCharacterSt
   return <section className="wm-relationship-explore" aria-label={`${ownerNickname}님과의 취향 관계도`}>
   <div className={`wm-relationship-map${entries.length ? "" : " is-empty"}`}>
     <div className="wm-map-scene" style={{
-      "--map-face-size": `${diameter / 4}%`,
-      "--map-owner-size": `${18 + 6 * (scale - 1)}%`,
+      "--map-owner-size": `${18 + 7 * (scale - 1)}%`,
     } as React.CSSProperties}>
     <svg className="wm-relationship-lines" viewBox="0 0 400 440" aria-hidden="true">
       {points.map(({entry,x,y,members}) => {
@@ -129,10 +127,10 @@ export function RelationshipMap({ ownerNickname, ownerGenreKey, ownerCharacterSt
     <div className="wm-relationship-owner" aria-label={`${ownerNickname}님, 관계도 주인장`} style={{ "--node-x": "50%", "--node-y": "50%" } as CSSProperties}>
       <PersonaAvatar genreKey={ownerGenreKey} characterStyle={ownerCharacterStyle} priority /><span>주인장</span>
     </div>
-    {points.map(({entry,x,y,members}) => {
+    {points.map(({entry,x,y,diameter,members}) => {
       const clustered = members.length > 1;
       const inspecting = members.length === 1 && preview?.id === entry.entryId;
-      return <div key={entry.entryId} inert={!members.length} data-relationship-person={entry.entryId} className={`wm-relationship-person${inspecting?' is-inspecting':''}`} data-side={x<120?'left':x>280?'right':'center'} data-tooltip={y<220?'above':'below'} style={{ "--node-x": `${x/4}%`, "--node-y": `${y/4.4}%` } as CSSProperties}
+      return <div key={entry.entryId} inert={!members.length} data-relationship-person={entry.entryId} className={`wm-relationship-person${inspecting?' is-inspecting':''}`} data-side={x<120?'left':x>280?'right':'center'} data-tooltip={y<220?'above':'below'} style={{ "--map-face-size": `${diameter / 4}%`, "--node-x": `${x/4}%`, "--node-y": `${y/4.4}%` } as CSSProperties}
         onPointerEnter={event=>{if(!group && !clustered && event.pointerType==='mouse'&&!busy)setPreview({id:entry.entryId,via:'hover'});}}
         onPointerLeave={event=>{if(event.pointerType==='mouse')setPreview(current=>current?.id===entry.entryId&&current.via==='hover'?null:current);}}>
       {clustered ? <button type="button" className="wm-map-cluster" disabled={busy}

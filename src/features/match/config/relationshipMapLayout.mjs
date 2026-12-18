@@ -35,7 +35,7 @@ export function relationshipMapGuides(nodes) {
       const a = (i - 60) * degree;
       const x = RELATIONSHIP_MAP.x + radius * Math.cos(a);
       const y = RELATIONSHIP_MAP.y + radius * Math.sin(a);
-      const clearance = Math.min(...anchors.map(node => Math.hypot(x - node.x, y - node.y)));
+      const clearance = Math.min(...anchors.map(node => Math.hypot(x - node.x, y - node.y) - (node.diameter - avatarDiameter) / 2));
       const crowded = guides.some(g => Math.abs(x - RELATIONSHIP_MAP.x - g.dx) < 40
         && Math.abs(y - RELATIONSHIP_MAP.y - g.dy) < 18);
       const quality = Math.min(clearance, 56) - Math.min(i, 360 - i) * 0.04 - (crowded ? 100 : 0);
@@ -51,16 +51,22 @@ export function relationshipMapGuides(nodes) {
 
 const avatarDiameter = 42;
 const minSpacing = avatarDiameter + 8;
+const farDiameter = 32;
+const nearDiameter = farDiameter * 1.5;
+
+function spacingBetween(a, b) {
+  return Math.max(minSpacing, (a + b) / 2 + 8);
+}
 
 // Preserve the score radius. Prefer distinct bearings, but use any open
 // part of the ring before combining people into a stack.
-function freePosition(anchors, distance, preferred) {
+function freePosition(anchors, distance, preferred, diameter) {
   let fallback = null;
   for (let i = 0; i < 360; i++) {
     const angle = preferred + (i % 2 ? i + 1 : -i) * degree / 2;
     const x = RELATIONSHIP_MAP.x + Math.cos(angle) * distance;
     const y = RELATIONSHIP_MAP.y + Math.sin(angle) * distance;
-    if (anchors.some(anchor => Math.hypot(x - anchor.x, y - anchor.y) < minSpacing)) continue;
+    if (anchors.some(anchor => Math.hypot(x - anchor.x, y - anchor.y) < spacingBetween(anchor.diameter, diameter))) continue;
     if (anchors.every(anchor => Math.cos(angle - anchor.angle) <= Math.cos(10 * degree))) {
       return { x, y, angle };
     }
@@ -78,26 +84,30 @@ export function relationshipMapNodes(entries) {
   let ringStart = 0;
   let ringEnd = 0;
   const anchors = [];
+  const lowestScore = scores.at(-1);
+  const scoreRange = scores[0] - lowestScore;
   return people.map((entry, index) => {
     const distance = distanceFor(scores[index]);
+    const diameter = scoreRange === 0 ? avatarDiameter
+      : farDiameter + (nearDiameter - farDiameter) * (scores[index] - lowestScore) / scoreRange;
     if (index === ringEnd) {
       ringStart = index;
       while (ringEnd < scores.length && scores[ringEnd] === scores[index]) ringEnd++;
     }
     // Space ties uniformly and rotate the starting point between rings.
-    const capacity = Math.floor(Math.PI / Math.asin(minSpacing / (2 * distance)));
+    const capacity = Math.floor(Math.PI / Math.asin(spacingBetween(diameter, diameter) / (2 * distance)));
     const slots = Math.min(ringEnd - ringStart, capacity);
     const preferred = ringStart * goldenAngle - Math.PI / 2 + 2 * Math.PI * (index - ringStart) / slots;
-    const position = freePosition(anchors, distance, preferred);
+    const position = freePosition(anchors, distance, preferred, diameter);
     if (position) {
-      anchors.push({ ...position, index, distance, extras: 0 });
-      return { entry, x: position.x, y: position.y, distance, anchorIndex: index };
+      anchors.push({ ...position, index, distance, diameter, extras: 0 });
+      return { entry, x: position.x, y: position.y, distance, diameter, anchorIndex: index };
     }
     // Prefer a similar score, distributing ties among equally close stacks.
     const cost = anchor => distance - anchor.distance + anchor.extras * 8;
     const anchor = anchors.reduce((best, next) => cost(next) < cost(best) ? next : best);
     anchor.extras++;
-    return { entry, x: anchor.x, y: anchor.y, distance, anchorIndex: anchor.index };
+    return { entry, x: anchor.x, y: anchor.y, distance, diameter, anchorIndex: anchor.index };
   });
 }
 
@@ -118,6 +128,7 @@ export function projectRelationshipMap(nodes, zoom) {
     const factor = scale * Math.min(1, radius / node.distance);
     return {
       entry: node.entry,
+      diameter: node.diameter * scale,
       x: x + (node.x - x) * factor,
       y: y + (node.y - y) * factor,
       members: [],
@@ -129,5 +140,5 @@ export function projectRelationshipMap(nodes, zoom) {
     points[node.anchorIndex].members.push(node.entry);
     count++;
   }
-  return { points, scale, count, diameter: avatarDiameter * scale };
+  return { points, scale, count };
 }

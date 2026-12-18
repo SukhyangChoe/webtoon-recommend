@@ -20,18 +20,19 @@ test('zoom grows faces continuously while keeping visible faces and guides align
   const guides = relationshipMapGuides(nodes);
   let previous = 0;
   for (let zoom = 0; zoom <= 100; zoom++) {
-    const { points, scale, diameter } = projectRelationshipMap(nodes, zoom);
+    const { points, scale } = projectRelationshipMap(nodes, zoom);
+    const { diameter } = points[0];
     assert.ok(diameter > previous);
-    if (zoom) assert.ok(diameter - previous < 1);
+    if (zoom) assert.ok(diameter - previous < 1.1);
     previous = diameter;
-    points.forEach(({ x, y, members }, i) => {
+    points.forEach(({ x, y, diameter, members }, i) => {
       if (!members.length) return;
       const distance = Math.hypot(x - owner.x, y - owner.y);
       assert.ok(Math.abs(distance - guides[i].radius * scale) < 1e-8);
       assert.ok(distance + diameter * 0.66 <= owner.width / 2);
     });
   }
-  assert.ok(previous > 85 && previous < 87);
+  assert.ok(previous > 97 && previous < 99);
 });
 
 test('group maximum and minimum use the full radial range with equal score intervals',()=>{
@@ -133,8 +134,8 @@ test('tied scores spread evenly around the same ring without premature stacking'
   const nodes = relationshipMapNodes(Array.from({ length: 14 }, (_, i) => ({
     entryId: String(i), score: 80,
   })));
-  const { points, diameter } = projectRelationshipMap(nodes, 0);
-  assert.equal(diameter, 42);
+  const { points } = projectRelationshipMap(nodes, 0);
+  assert.ok(points.every(point => point.diameter === 42));
   for (const [i, point] of points.entries()) {
     assert.equal(point.members.length, 1);
     const next = points[(i + 1) % points.length];
@@ -156,4 +157,14 @@ test('guides step down by ten from the best score without rounding participants'
     assert.equal(node.distance, guides[i].radius);
   }
   assert.deepEqual(nodes.map(node => node.entry.score), [87, 80, 70, 60, 52]);
+});
+
+test('face diameters follow the score range and keep their proportions while zooming', () => {
+  const nodes = relationshipMapNodes([72, 82, 62, 72].map((score, id) => ({ id, score })));
+  assert.deepEqual(nodes.map(node => node.diameter), [48, 40, 40, 32]);
+  assert.deepEqual(relationshipMapNodes([{score: 70}, {score: 70}]).map(n => n.diameter), [42, 42]);
+  for (const zoom of [0, 25, 50, 75, 100]) {
+    const { points, scale } = projectRelationshipMap(nodes, zoom);
+    points.forEach((point, i) => assert.equal(point.diameter, nodes[i].diameter * scale));
+  }
 });
